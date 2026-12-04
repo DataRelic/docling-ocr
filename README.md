@@ -133,6 +133,10 @@ between elements with the arrow keys. Pages without a recording do not show the 
 <!-- REPLAY VIDEO: drag replay-en.mp4 (or replay-zh.mp4) onto the empty line below in GitHub's web editor -->
 
 
+https://github.com/user-attachments/assets/f85c1561-b183-4d2d-bc80-4eeeb3f88ce3
+
+
+
 The same page in the dark theme (the app follows the system setting):
 
 ![The Document screen in the dark theme](docs/images/document-dark.png)
