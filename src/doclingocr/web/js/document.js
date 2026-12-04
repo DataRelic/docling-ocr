@@ -126,8 +126,9 @@ export function mount(view, params) {
       const follow = st.followLive;
       const job = events.jobForDoc(id);
       const live = job?.state === 'running' ? (job.live_page || job.progress?.current?.[0]) : null;
-      // while following the run, go on to the page it is on now (it may have moved on meanwhile)
-      await showPage(follow && live ? live : st.page, { force: true });
+      // while following the run, go on to the page it is on now (it may have moved on meanwhile);
+      // in a batch, stay on the watched page while it is still generating
+      await showPage(follow && live && !pageRunning(st.page) ? live : st.page, { force: true });
     }
   }
 
@@ -349,8 +350,9 @@ export function mount(view, params) {
   }
 
   function renderPageTitle() {
-    const n = st.page, p = pageInfo(n);
-    if (!p) return;
+    // no pageInfo check: a run that adds pages can start one before the refreshed document arrives
+    const n = st.page;
+    if (n == null || !st.doc) return;
     const r = st.res;
     const bits = [`<b>Page ${n}</b><span class="muted"> / ${st.doc.source.page_count}</span>`];
     if (st.mode === 'live') bits.push('<span class="live-dot">generating</span>');
