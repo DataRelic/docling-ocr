@@ -1,7 +1,7 @@
 /* Document screen: page rail | source page with boxes | output tabs (Rendered, Markdown, DocLang,
  * Replay) | Export panel. Live while the document is being processed: the rail updates per page and
- * a page generated on its own (batch size 1, a one-page chunk, or the page-by-page retry of a failed
- * batch) fills in token by token. */
+ * the page being generated fills in token by token. In a batch every page of the batch is live;
+ * the rail chooses which one to watch. */
 
 import { $, $$, api, esc, icon, fmtDuration, fmtDate, plural, statusBadge, modelLabel, confirmDialog, toast, copyText, docUrl } from './util.js';
 import * as events from './events.js';
@@ -199,7 +199,7 @@ export function mount(view, params) {
         showMsg(`<div class="msg-icon err">${icon('warn')}</div><h3>This page failed</h3><pre class="err-pre">${esc((res.error || 'unknown error').split('\n').slice(0, 6).join('\n'))}</pre>
           <div class="msg-actions">${job ? '' : `<button class="btn primary" data-act="retry-page">${icon('rerun')}<span>Retry this page</span></button>`}</div>`);
       }
-    } else if (running && ((job.progress?.batch_size || 1) === 1 || job.live_page === n)) {
+    } else if (running && ((job.progress?.batch_size || 1) === 1 || job.live_page === n || (job.live_pages || []).includes(n))) {
       await startLive(n, seq);
     } else if (running) {
       st.mode = 'batch';
@@ -221,7 +221,7 @@ export function mount(view, params) {
 
   async function startLive(n, seq) {
     let snap;
-    try { snap = await api(`${base}/live`); } catch (_) { snap = { page: null }; }
+    try { snap = await api(`${base}/live?page=${n}`); } catch (_) { snap = { page: null }; }
     if (seq !== st.loadSeq) return;
     // leave Replay/Markdown first: leaving Replay turns the caret and following off
     if (st.tab === 'markdown' || st.tab === 'replay') { setTab('rendered', false); updateUrl(); }
@@ -239,8 +239,8 @@ export function mount(view, params) {
     const p = job.progress || {};
     const toks = p.tokens != null ? `${p.tokens.toLocaleString()} tokens so far` : '';
     return `<div class="msg-icon spin">${icon('rerun')}</div><h3>Generating in a batch of ${p.batch_size}</h3>
-      <p>Pages ${esc((p.current || []).join(', '))} run together; results appear when the batch finishes.${toks ? ` ${toks}.` : ''}</p>
-      <p class="muted">Token-by-token view is available at batch size 1.</p>`;
+      <p>Pages ${esc((p.current || []).join(', '))} run together.${toks ? ` ${toks}.` : ''}</p>
+      <p class="muted">The text appears here as soon as the model starts writing this page.</p>`;
   }
 
   function showMsg(html) {
@@ -305,6 +305,11 @@ export function mount(view, params) {
   }
 
   /* ---------------------------------------------------------------- rail */
+  function pageRunning(n) {
+    const job = events.jobForDoc(id);
+    return job?.state === 'running' && (job.progress?.current || []).includes(n);
+  }
+
   function pageState(p) {
     const job = events.jobForDoc(id);
     if (p.status === 'pending' && job?.state === 'running' && (job.progress?.current || []).includes(p.n)) return 'running';
@@ -646,13 +651,15 @@ export function mount(view, params) {
       case 'page_started':
         if (!d) break;
         updateRailItem(ev.page);
-        // follow the run from page to page while the user watches it; otherwise only refresh
-        // the page on screen when it is the one that started
-        if (st.followLive || st.page === ev.page) showPage(ev.page, { force: true });
+        // follow the run from page to page while the user watches it (in a batch: stay on the page
+        // being watched until it is done); otherwise only refresh the page on screen when it started
+        if ((st.followLive && !((st.mode === 'live' || st.mode === 'batch') && pageRunning(st.page))) || st.page === ev.page) {
+          showPage(ev.page, { force: true });
+        }
         break;
       case 'page_tokens':
         // a page generated on its own inside a larger batch run, or the next page of a retry
-        if (ev.page !== st.page && st.followLive && ev.start === 0) { showPage(ev.page, { force: true }); break; }
+        if (ev.page !== st.page && st.followLive && ev.start === 0 && !ev.batch) { showPage(ev.page, { force: true }); break; }
         if (st.mode === 'batch' && ev.page === st.page) { showPage(st.page, { force: true }); break; }
         if (st.mode === 'live' && ev.page === st.page) {
           if (st.liveAttempt == null && ev.start === 0) st.liveAttempt = ev.attempt;
