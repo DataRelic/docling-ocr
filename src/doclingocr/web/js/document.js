@@ -223,6 +223,8 @@ export function mount(view, params) {
     let snap;
     try { snap = await api(`${base}/live`); } catch (_) { snap = { page: null }; }
     if (seq !== st.loadSeq) return;
+    // leave Replay/Markdown first: leaving Replay turns the caret and following off
+    if (st.tab === 'markdown' || st.tab === 'replay') { setTab('rendered', false); updateUrl(); }
     st.mode = 'live';
     st.followLive = true;
     st.liveAttempt = snap.page === n ? snap.attempt : null;
@@ -231,7 +233,6 @@ export function mount(view, params) {
     pv.load({ image: { src: `${base}/pages/${n}/image`, width: 0, height: 0 }, tokens, elements: snap.page === n ? snap.elements : [], live: true });
     $('#md', view).textContent = '';
     hideMsg();
-    if (st.tab === 'markdown' || st.tab === 'replay') setTab('rendered', false);
   }
 
   function batchMsg(job) {

@@ -385,6 +385,8 @@ export class PageView {
     }
     if (!this.model.elements.length && !this.caret) {
       this.r.doc.innerHTML = '<p class="placeholder">The model returned no elements for this page.</p>';
+    } else if (this.model.elements.length) {
+      this.r.doc.querySelector(':scope > .placeholder')?.remove();
     }
   }
 
