@@ -1028,25 +1028,29 @@ def run(library: str | Path | None = None, host: str = "127.0.0.1", port: int = 
         log_level: str = "INFO") -> None:
     import uvicorn
 
-    app = create_app(library)
-    lib: Library = app.state.lib
-    centre: IngestCentre = app.state.centre
+    centre: IngestCentre | None = None
+
+    def make_app() -> FastAPI:
+        nonlocal centre
+        app = create_app(library)
+        centre = app.state.centre
+        log.info("Serving library %s", centre.lib.root.resolve())
+        log.info("Documents marked interrupted: %s", ", ".join(app.state.interrupted) or "none")
+        if preload:
+            centre.preload()
+        return app
 
     class Server(uvicorn.Server):
         def handle_exit(self, sig, frame):
             # Ctrl+C: cancel the running job and end the event streams right away. The lifespan
             # shutdown would do it too, but uvicorn only gets there once every connection is closed.
             # Off the signal handler's thread, because stop() takes locks.
-            if not self.should_exit:
+            if not self.should_exit and centre is not None:
                 threading.Thread(target=centre.stop, daemon=True, name="stop").start()
             super().handle_exit(sig, frame)
 
-    server = Server(uvicorn.Config(app, host=host, port=port,
+    server = Server(uvicorn.Config(make_app, factory=True, host=host, port=port,
                                    log_config=log_config(log_level.upper(), __name__), timeout_graceful_shutdown=5))
-    log.info("Serving library %s at http://%s:%d", lib.root.resolve(), host, port)
-    log.info("Documents marked interrupted: %s", ", ".join(app.state.interrupted) or "none")
-    if preload:
-        centre.preload()
     server.run()
     if not server.started:
         sys.exit(3)

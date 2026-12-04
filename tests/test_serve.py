@@ -537,6 +537,17 @@ def test_startup_marks_dead_running_documents_interrupted(lib, tmp_path):
         alive.kill()
 
 
+@pytest.mark.parametrize("metadata", ["{", "[]"])
+def test_library_reports_corrupt_metadata_and_keeps_other_docs(lib, tmp_path, caplog, metadata):
+    valid = _running_doc(lib, tmp_path, "valid", {"started": "x"})
+    path = lib.doc_json("broken")
+    path.parent.mkdir()
+    path.write_text(metadata, encoding="utf-8")
+    app = create_app(lib, start_worker=False)
+    assert app.state.interrupted == [valid]
+    assert any("broken" in r.message and r.exc_info for r in caplog.records)
+
+
 # ---------------------------------------------------------------------------- helpers
 @pytest.mark.parametrize("raw,expected", [
     ("report.pdf", "report.pdf"),
