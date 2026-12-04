@@ -97,12 +97,19 @@ export function mount(view, params) {
   const clock = new ReplayClock(pv, () => updateTransport());
 
   /* ---------------------------------------------------------------- loading */
-  async function loadDoc(selectPage = true) {
+  // `reshow`: show the selected page again from the fresh metadata (after a reconnect). Without it the
+  // page is shown again only when what is on screen no longer matches the document (see staleView).
+  async function loadDoc(selectPage = true, { reshow = false } = {}) {
     let doc;
     try { doc = await api(base); } catch (e) {
-      view.querySelector('.doc-body').innerHTML = `<div class="notice err center">${esc(e.message === 'document not found' ? 'This document is not in the library (it may have been deleted).' : e.message)} <a href="#/">Back to the library</a></div>`;
+      const gone = e.message === 'document not found';
+      // a refresh that fails for another reason keeps what is on screen; the next event retries
+      if (st.doc && !gone) { toast(`Could not refresh this document: ${e.message}`, 'err'); return; }
+      st.doc = null;
+      showLoadError(gone ? 'This document is not in the library (it may have been deleted).' : e.message);
       return;
     }
+    hideLoadError();
     st.doc = doc;
     if (doc.job) events.upsertJob(doc.job);
     renderHead();
@@ -115,8 +122,36 @@ export function mount(view, params) {
       const live = job?.state === 'running' ? (job.live_page || job.progress?.current?.[0]) : null;
       const first = pages.includes(want) ? want : live || (doc.pages.find((p) => p.status === 'done') || doc.pages[0])?.n;
       if (first) await showPage(first);
+    } else if (st.page != null && (reshow || staleView())) {
+      const follow = st.followLive;
+      const job = events.jobForDoc(id);
+      const live = job?.state === 'running' ? (job.live_page || job.progress?.current?.[0]) : null;
+      // while following the run, go on to the page it is on now (it may have moved on meanwhile)
+      await showPage(follow && live ? live : st.page, { force: true });
     }
   }
+
+  // The page on screen no longer matches the document: a result is shown for a page a re-run has
+  // reset, a page is shown as waiting or generating although it has finished, or as generating
+  // although no job is running it any more (the job was cancelled or failed mid-page).
+  function staleView() {
+    const info = pageInfo(st.page);
+    if (!info) return false;
+    const shown = st.mode === 'done' || st.mode === 'failed';
+    if (info.status === 'pending' ? shown : !shown) return true;
+    if (st.mode !== 'live' && st.mode !== 'batch') return false;
+    const job = events.jobForDoc(id);
+    return !(job?.state === 'running' && (job.progress?.current || []).includes(st.page));
+  }
+
+  // Instead of the screen's panes, keeping them in the page so a later successful load can show them again.
+  function showLoadError(msg) {
+    let n = $('#doc-err', view);
+    if (!n) { n = document.createElement('div'); n.id = 'doc-err'; n.className = 'notice err center'; $('.doc-body', view).prepend(n); }
+    n.innerHTML = `${esc(msg)} <a href="#/">Back to the library</a>`;
+    root.classList.add('load-failed');
+  }
+  function hideLoadError() { $('#doc-err', view)?.remove(); root.classList.remove('load-failed'); }
 
   const pageInfo = (n) => st.doc?.pages.find((p) => p.n === n);
 
@@ -125,6 +160,8 @@ export function mount(view, params) {
     if (st.page === n && !force) return;
     const seq = ++st.loadSeq;
     clock.pause();
+    // another page: drop the previous page's boxes and text now, not when this page's data arrives
+    if (st.page !== n) { pv.clear(); st.mode = 'none'; }
     st.page = n;
     st.res = null;
     updateUrl();
@@ -136,7 +173,16 @@ export function mount(view, params) {
     renderPageTitle();
     if (info?.status === 'done' || info?.status === 'failed') {
       let res;
-      try { res = await api(`${base}/pages/${n}`); } catch (e) { if (seq === st.loadSeq) showMsg(`<p>Could not load this page: ${esc(e.message)}</p>`); return; }
+      try { res = await api(`${base}/pages/${n}`); } catch (e) {
+        if (seq !== st.loadSeq) return;
+        st.mode = 'none';
+        pv.clear();
+        pv.setImage({ src: `${base}/pages/${n}/image`, width: 0, height: 0 });
+        showMsg(`<p>Could not load this page: ${esc(e.message)}</p>`);
+        syncTabs();
+        renderPageTitle();
+        return;
+      }
       if (seq !== st.loadSeq) return;
       st.res = res;
       st.followLive = false;
@@ -563,16 +609,25 @@ export function mount(view, params) {
 
   /* ---------------------------------------------------------------- live events */
   let reloadTimer = 0;
-  const reloadSoon = (selectPage = false) => { clearTimeout(reloadTimer); reloadTimer = setTimeout(() => loadDoc(selectPage), 200); };
+  let reshowPending = false;
+  const reloadSoon = (selectPage = false, reshow = false) => {
+    reshowPending ||= reshow;
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => { const r = reshowPending; reshowPending = false; loadDoc(selectPage || !st.doc, { reshow: r }); }, 200);
+  };
   const off = events.on((ev) => {
-    if (ev.type === 'hello') { reloadSoon(false); if (st.page) showPage(st.page, { force: true }); return; }
+    // (re)connected: events may have been missed, so refresh the document first, then the page
+    if (ev.type === 'hello') { reloadSoon(false, true); return; }
     if (ev.doc_id !== id) return;
     const d = st.doc;
     switch (ev.type) {
       case 'doc_deleted':
         toast('This document was deleted'); location.hash = '#/'; break;
       case 'job_queued': case 'job_started':
-        renderHead(); if (d) { d.pages.forEach((p) => updateRailItem(p.n)); renderExport(); }
+        if (!d) break;
+        renderHead(); d.pages.forEach((p) => updateRailItem(p.n)); renderExport();
+        // a queued re-run may have reset pages (force, other model): refresh what they are
+        if (ev.type === 'job_queued') reloadSoon(false);
         break;
       case 'job_progress':
         renderJob();
@@ -580,7 +635,11 @@ export function mount(view, params) {
         else if (st.mode === 'pending' && ev.job.state === 'running' && (ev.job.progress.current || []).includes(st.page)) showPage(st.page, { force: true });
         break;
       case 'doc_started':
-        if (d) { const sel = new Set(ev.pages); d.pages.forEach((p) => { if (sel.has(p.n) && p.status !== 'pending') { p.status = 'pending'; } updateRailItem(p.n); }); }
+        if (d) {
+          const sel = new Set(ev.pages);
+          d.pages.forEach((p) => { if (sel.has(p.n) && p.status !== 'pending') { p.status = 'pending'; } updateRailItem(p.n); });
+          if (st.page != null && staleView()) showPage(st.page, { force: true });
+        }
         break;
       case 'page_started':
         if (!d) break;
