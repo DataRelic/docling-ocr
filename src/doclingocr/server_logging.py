@@ -37,7 +37,8 @@ def log_config(level: str, server_logger: str) -> dict:
     return {
         "version": 1,
         "disable_existing_loggers": False,
-        "formatters": {"plain": {"()": ConsoleFormatter, "format": "%(levelname)s %(name)s: %(message)s"}},
+        "formatters": {"plain": {"()": ConsoleFormatter, "format": "%(asctime)s %(levelname)s %(name)s: %(message)s",
+                                 "datefmt": "%H:%M:%S"}},
         "filters": {"access_level": {"()": AccessLevel}},
         "handlers": {"console": {"class": "logging.StreamHandler", "stream": "ext://sys.stdout",
                                  "level": level, "formatter": "plain"}},
