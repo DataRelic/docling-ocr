@@ -6,7 +6,13 @@ All notable changes to this project are recorded here. The format follows
 ## Unreleased
 
 - Log server, model, job and page activity to stdout, with a `--log-level` option on both serving entry points.
-
+- Fixed a rejected full re-run (changed model or prompt with an invalid page range) deleting the saved page results.
+- Stopping the server now cancels queued jobs and saves their documents as `cancelled`; requests for new work during shutdown get `503`.
+- Fixed a failed model load leaving the document's run record open, and a failed tokenizer setup leaving the model reported as loaded.
+- `--preload` now loads the model on the GPU worker thread, so it cannot overlap a job.
+- Uploads, re-runs, deletes and export rebuilds of the same document are handled one at a time.
+- A browser that falls behind on the event stream is reconnected with fresh state instead of silently missing events.
+- A corrupt `document.json` is reported and skipped instead of being ignored or stopping the server from starting.
 - Pinned the built-in 2B and 500M models to the revisions used in the benchmark. Set `DOCLINGOCR_REVISION` to choose another revision.
 - Documented the measured effect of batch size on output and source-text fidelity.
 - Renamed `DOCLING_OCR_HOME` to `DOCLINGOCR_HOME`; `DOCLINGOCR_MODEL` now sets the default model for the CLI, API and web app; the sample fetcher honours `DOCLINGOCR_DATA`.
