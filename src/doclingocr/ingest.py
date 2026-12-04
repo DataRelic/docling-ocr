@@ -137,22 +137,24 @@ def prepare_document(lib: Library, path: Path, opts: IngestOptions, *, doc_id: s
         if changed and not opts.force:
             raise IngestError(f"document {doc_id} was processed with {doc['model']['id']} / {doc['prompt']!r}; "
                               f"use --force to redo it with {model_id} / {prompt!r}")
+        requested = parse_page_ranges(opts.pages, page_count) if opts.pages else None
         if changed:
             doc["model"] = {"id": model_id, "alias": model_alias(model_id), "revision": _cached_revision(model_id)}
             doc["prompt"] = prompt
             for p in doc["pages"]:  # results from another model/prompt must not be mixed in
                 lib.reset_page(doc, p["n"])
-        if opts.pages:
-            lib.set_pages(doc, parse_page_ranges(opts.pages, page_count))
+        if requested is not None:
+            lib.set_pages(doc, requested)
         if title:
             doc["title"] = title
         doc["record_timeline"] = bool(opts.record_timeline or doc.get("record_timeline"))
     else:
-        doc = lib.create(path, doc_id=doc_id, title=title, pages=parse_page_ranges(opts.pages, page_count),
+        requested = parse_page_ranges(opts.pages, page_count)
+        doc = lib.create(path, doc_id=doc_id, title=title, pages=requested,
                          page_count=page_count, kind=kind, sha256=sha,
                          model={"id": model_id, "alias": model_alias(model_id), "revision": _cached_revision(model_id)},
                          prompt=prompt, record_timeline=opts.record_timeline, origin=origin)
-    selected = set(parse_page_ranges(opts.pages, page_count)) if opts.pages else {p["n"] for p in doc["pages"]}
+    selected = set(requested) if requested is not None else {p["n"] for p in doc["pages"]}
     for p in doc["pages"]:
         if p["n"] in selected and (opts.force or (opts.retry_failed and p["status"] == "failed")):
             lib.reset_page(doc, p["n"])

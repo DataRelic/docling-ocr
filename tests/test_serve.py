@@ -88,6 +88,24 @@ def make_client(lib, factory):
     return app, TestClient(app)
 
 
+def test_invalid_forced_model_change_preserves_results(lib):
+    _, client = make_client(lib, Factory())
+    with client:
+        result = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")},
+                             data={"model": "2b", "record_timeline": "true"})
+        [job] = result.json()["jobs"]
+        wait_for(lambda: job_state(client, job["id"]) == "done")
+        doc_id = job["doc_id"]
+        paths = [lib.page_json(doc_id, 1), lib.page_trace(doc_id, 1)]
+        before = [p.read_bytes() for p in paths]
+        doc = lib.get(doc_id)
+        response = client.post(f"/api/documents/{doc_id}/run",
+                               json={"model": "500m", "force": True, "pages": "2"})
+        assert response.status_code == 400
+        assert [p.read_bytes() for p in paths] == before
+        assert lib.get(doc_id) == doc
+
+
 # ---------------------------------------------------------------------------- end to end
 def test_upload_run_browse_export_delete(lib, tmp_path):
     factory = Factory(pages=("code_list_page", "table_page"))
