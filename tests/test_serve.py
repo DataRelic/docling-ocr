@@ -335,8 +335,8 @@ def test_batch_retried_page_by_page_starts_each_page_afresh(lib):
     stream_page(centre, job, 1, TOKENS[:2])
     first = job.live.attempt
     stream_page(centre, job, 2)
-    assert job.live.page == 2
-    # switching pages flushed the first page's last tokens before its live page was replaced
+    assert job.live.page == 2 and sorted(job.lives) == [1, 2]
+    centre._flush(job, force=True)
     assert sum(len(e["text"]) for e in page_tokens(published, 1)) == 2
     stream_page(centre, job, 1)
     assert job.live.page == 1 and job.live.attempt != first
@@ -355,6 +355,60 @@ def test_live_page_restarts_when_the_same_page_is_generated_again(lib):
     assert job.live.attempt == started            # token 0 of the first attempt keeps the page_started live page
     stream_page(centre, job, 1)
     assert job.live.attempt != started and len(job.live.text) == len(TOKENS)
+
+
+def stream_rows(centre: IngestCentre, job: Job, pages: list[int], tokens=TOKENS) -> None:
+    """A batch: every step produces one token for every page, then the step's progress."""
+    for i, (text, special) in enumerate(tokens):
+        for n in pages:
+            centre._on_event(job, {"type": "tokens", "doc_id": "d", "counts": {n: i + 1}, "page": n, "i": i,
+                                   "text": text, "special": special, "ms": 10.0 * (i + 1), "batch": True})
+        centre._on_event(job, {"type": "tokens", "doc_id": "d", "counts": {n: i + 1 for n in pages}})
+
+
+def test_batch_rows_each_get_a_live_page_flushed_together(lib):
+    centre, job, published = live_centre(lib, 2)
+    for n in (1, 2):
+        centre._on_event(job, {"type": "page_started", "doc_id": "d", "page": n, "index": n, "total": 3})
+    stream_rows(centre, job, [1, 2])
+    centre._flush(job, force=True)
+    assert sorted(job.lives) == [1, 2] and job.public()["live_pages"] == [1, 2]
+    assert job.live.page == 1                   # the batch's first page is the default one to show
+    for n in (1, 2):
+        sent = page_tokens(published, n)
+        assert sent and all(e["batch"] for e in sent)
+        assert "".join(t for e in sent for t in e["text"]) == "<text>Hello world</text>"
+    centre._on_event(job, {"type": "page_finished", "doc_id": "d", "page": 1, "status": "done", "num_tokens": 4})
+    assert sorted(job.lives) == [2]
+    # the batch failed after all and page 2 is retried on its own: a new attempt, shown by default
+    first = job.lives[2].attempt
+    stream_page(centre, job, 2)
+    assert job.live.page == 2 and job.live.attempt != first and not job.live.batch
+    centre._on_event(job, {"type": "doc_finished", "doc_id": "d", "status": "cancelled", "stats": {}})
+    assert job.lives == {} and job.live is None
+
+
+def test_live_endpoint_answers_for_the_page_asked(lib):
+    app = create_app(lib, engine_factory=Factory(), start_worker=False)
+    with TestClient(app) as client:
+        r = client.post("/api/ingest", files=[("files", ("a.pdf", pdf_bytes(3), "application/pdf"))])
+        [job_id] = [j["id"] for j in r.json()["jobs"]]
+        centre: IngestCentre = app.state.centre
+        job = centre.jobs[job_id]
+        doc_id = job.doc_id
+        assert client.get(f"/api/documents/{doc_id}/live").json()["page"] is None
+        job.state = "running"
+        centre._on_event(job, {"type": "doc_started", "doc_id": doc_id, "pages": [1, 2, 3], "total": 3,
+                               "batch_size": 2})
+        for i, (text, special) in enumerate(TOKENS[:2]):
+            for n in (1, 2):
+                centre._on_event(job, {"type": "tokens", "doc_id": doc_id, "counts": {n: i + 1}, "page": n, "i": i,
+                                       "text": text, "special": special, "ms": 1.0, "batch": True})
+        live = client.get(f"/api/documents/{doc_id}/live?page=2").json()
+        assert live["page"] == 2 and live["live_pages"] == [1, 2] and live["batch"] is True
+        assert live["tokens"]["text"] == ["<text>", "Hello"] and live["attempt"] == job.lives[2].attempt
+        assert client.get(f"/api/documents/{doc_id}/live?page=3").json()["page"] == 1    # not in flight: default
+        assert client.get(f"/api/documents/{doc_id}/live").json()["page"] == 1
 
 
 # ---------------------------------------------------------------------------- helpers

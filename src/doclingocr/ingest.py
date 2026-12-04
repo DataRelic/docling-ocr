@@ -13,7 +13,9 @@ Events (`on_event(dict)`, every dict has "type" and "doc_id"):
   doc_started    {pages: [n...], total, batch_size}
   model_loading  {model_id}                    model_loaded {model_id, load_s}
   page_started   {page, index, total}          (index = 1-based position in this run)
-  tokens         {counts: {page: n_tokens}}    plus {page, i, text, special, ms} for single-page runs
+  tokens         {counts: {page: n_tokens}}    a batch's progress, every step
+                 {counts, page, i, text, special, ms[, batch]}  each generated token (batch: true for
+                                               a row of a batch)
   page_finished  {page, status, truncated, error, num_tokens, seconds, num_elements}
   exports_built  {files, merge}                exports_failed {error}
   doc_finished   {status, stats}
@@ -353,9 +355,14 @@ def _generate(engine: Engine, doc: dict[str, Any], pages: list[int], imgs: dict[
         def progress(counts: list[int]) -> None:
             emit({"type": "tokens", "doc_id": doc_id, "counts": dict(zip(pages, counts))})
 
+        def row_token(row: int, i: int, tok) -> None:
+            n = pages[row]
+            emit({"type": "tokens", "doc_id": doc_id, "counts": {n: i + 1}, "page": n, "i": i,
+                  "text": tok.text, "special": tok.special, "ms": tok.ms, "batch": True})
+
         try:
             gens = engine.generate_batch([imgs[n] for n in pages], prompt, max_new_tokens=opts.max_new_tokens,
-                                         stop_event=cancel, on_progress=progress)
+                                         stop_event=cancel, on_progress=progress, on_row_token=row_token)
             return dict(zip(pages, gens))
         except KeyboardInterrupt:
             raise
