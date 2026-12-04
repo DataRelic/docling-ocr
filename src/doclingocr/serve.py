@@ -383,8 +383,8 @@ class IngestCentre:
             self.queue.append(job.id)
             self._trim()
             log.info("Job %s queued for %s (%s)", job.id, job.doc_id, job.kind)
+            self.publish({"type": "job_queued", "doc_id": job.doc_id, "job": self.job_public(job)})
             self.cv.notify_all()
-        self.publish({"type": "job_queued", "doc_id": job.doc_id, "job": self.job_public(job)})
         return job
 
     def cancel(self, job_id: str) -> Job:

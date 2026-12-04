@@ -21,7 +21,7 @@ from test_ingest import FakeEngine
 
 from doclingocr import serve
 from doclingocr.engine import GenResult, model_alias
-from doclingocr.ingest import IngestOptions, ingest
+from doclingocr.ingest import IngestOptions, ingest, prepare_document
 from doclingocr.library import Library
 from doclingocr.serve import EventHub, create_app, sanitize_filename
 
@@ -587,6 +587,31 @@ def test_sse_overflow_closes_stream_and_reconnect_gets_fresh_jobs(lib):
             await second.aclose()
 
     asyncio.run(exercise())
+
+
+def test_enqueue_publishes_queued_before_worker_starts(lib, tmp_path, monkeypatch):
+    app, client = make_client(lib, Factory())
+    centre = app.state.centre
+    started = threading.Event()
+    events = []
+    publish = centre.publish
+
+    def observe(event):
+        if event["type"] == "job_queued":
+            started.wait(0.3)
+        events.append(event["type"])
+        if event["type"] == "job_started":
+            started.set()
+        publish(event)
+
+    monkeypatch.setattr(centre, "publish", observe)
+    src = tmp_path / "scan.png"
+    src.write_bytes(png_bytes())
+    opts = IngestOptions()
+    with client:
+        job = centre.enqueue(prepare_document(lib, src, opts), opts, "ingest")
+        wait_for(lambda: job_state(client, job.id) == "done")
+        assert events.index("job_queued") < events.index("job_started")
 
 
 def test_pseudo_token_view_matches_stored_elements():
