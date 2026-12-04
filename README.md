@@ -158,7 +158,11 @@ the demo data and writes its reports to `--out` and the corresponding `.json` fi
 | `docling-ocr export DOC` | Rebuild the exports (no GPU); `--format md,html,json,doclang,tables,figures` (default all); `--out DIR` copies them to a folder |
 | `docling-ocr delete DOC` | Delete a document and its files; asks first, `--yes` skips the question |
 | `docling-ocr bench` | Benchmark 2B vs 500M on a fixed page set and write `docs/benchmarks.md` and `.json` |
-| `docling-ocr serve` | Start the web app: `--host` (default `127.0.0.1`), `--port` (default 8642), `--preload` loads the configured model at startup (default `2b`) |
+| `docling-ocr serve` | Start the web app: `--host` (default `127.0.0.1`), `--port` (default 8642), `--preload` loads the configured model at startup (default `2b`), `--log-level` controls terminal logging (default `INFO`) |
+
+Both `docling-ocr serve` and `python -m doclingocr.serve` accept `--log-level DEBUG` to show routine
+asset and polling requests. At `INFO`, the server logs job, model and page progress, failed requests,
+and each event-stream connection to stdout.
 
 `DOC` is a document id, a unique id prefix, or an exact title.
 

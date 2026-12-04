@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import logging
 import re
 import shutil
 import subprocess
@@ -40,6 +41,9 @@ from .engine import MODELS, TASKS, Engine, build_prompt, default_model, model_al
 from .exports import FORMATS, build_exports
 from .ingest import IngestError, IngestOptions, PageSource, prepare_document, run_document
 from .library import IMAGE_EXT, PDF_EXT, Library, atomic_write_bytes, final_status, page_name, read_json
+from .server_logging import add_log_level, log_config
+
+log = logging.getLogger(__name__)
 
 WEB = Path(__file__).resolve().parent / "web"
 MAX_UPLOAD = 1024 * 1024 * 1024          # per file
@@ -252,18 +256,28 @@ class IngestCentre:
 
     def stop(self) -> None:
         with self.cv:
+            if self._stop:
+                return
             self._stop = True
+            log.info("Stopping ingest centre")
             if self.current:
+                log.info("Cancellation requested for job %s during shutdown", self.current.id)
                 self.current.cancel.set()
             self.cv.notify_all()
         # Ends the open event streams. Without this the server waits on them forever at shutdown:
         # uvicorn closes the listener on Ctrl+C, then waits for every connection to finish.
+        log.info("Closing event streams")
         self.publish({"type": "shutdown"})
 
     def join(self, timeout: float) -> None:
         """Give the running job a moment to stop at its next token and save the document."""
         if self._thread is not None:
+            log.info("Waiting up to %g s for the GPU worker", timeout)
             self._thread.join(timeout)
+            if self._thread.is_alive():
+                log.warning("GPU worker still active after %g s", timeout)
+            else:
+                log.info("GPU worker stopped")
 
     # queries
     def position(self, job_id: str) -> int | None:
@@ -312,6 +326,7 @@ class IngestCentre:
             self.jobs[job.id] = job
             self.queue.append(job.id)
             self._trim()
+            log.info("Job %s queued for %s (%s)", job.id, job.doc_id, job.kind)
             self.cv.notify_all()
         self.publish({"type": "job_queued", "doc_id": job.doc_id, "job": self.job_public(job)})
         return job
@@ -329,23 +344,36 @@ class IngestCentre:
             elif job.state == "running":
                 job.cancel.set()
                 job.progress["phase"] = "cancelling"
+            if was_queued or job.state == "running":
+                log.info("Cancellation requested for job %s", job.id)
         if was_queued:
-            self._finalize_unrun_doc(job.doc_id)
+            job.doc_status = self._finalize_unrun_doc(job.doc_id)
+            self._log_finished(job)
             self.publish({"type": "job_finished", "doc_id": job.doc_id, "job": self.job_public(job)})
             self.publish({"type": "doc_updated", "doc_id": job.doc_id})
         else:
             self.publish({"type": "job_progress", "doc_id": job.doc_id, "job": self.job_public(job)})
         return job
 
-    def _finalize_unrun_doc(self, doc_id: str) -> None:
+    def _finalize_unrun_doc(self, doc_id: str) -> str | None:
         try:
             doc = self.lib.get(doc_id)
         except KeyError:
-            return
+            return None
         if doc["status"] in ("queued", "running"):
             pending = any(p["status"] == "pending" for p in doc["pages"])
             doc["status"] = final_status(doc["pages"], cancelled=pending)
             self.lib.save(doc)
+        return doc["status"]
+
+    def _log_finished(self, job: Job) -> None:
+        seconds = job.finished - job.started if job.started is not None else 0.0
+        tokens = job.total_tokens()
+        failed = job.progress["failed"]
+        log.info("Job %s finished for %s: state=%s document=%s pages_done=%d pages_failed=%d "
+                 "tokens=%d worker_seconds=%.2f tokens/s over worker time=%.1f",
+                 job.id, job.doc_id, job.state, job.doc_status, job.progress["done"] - failed,
+                 failed, tokens, seconds, tokens / seconds if seconds > 0 else 0)
 
     def _trim(self) -> None:
         done = sorted((j for j in self.jobs.values() if j.state not in ("queued", "running")),
@@ -371,6 +399,7 @@ class IngestCentre:
                 job.state, job.started = "running", time.time()
                 job.progress["phase"] = "starting"
                 self.current = job
+            log.info("Job %s started for %s", job.id, job.doc_id)
             self.publish({"type": "job_started", "doc_id": job.doc_id, "job": self.job_public(job)})
             self.publish_status()
             try:
@@ -380,6 +409,7 @@ class IngestCentre:
                     self.current = None
                     job.finished = time.time()
                     job.live = None
+                self._log_finished(job)
                 self.publish({"type": "job_finished", "doc_id": job.doc_id, "job": self.job_public(job)})
                 self.publish({"type": "doc_updated", "doc_id": job.doc_id})
                 self.publish_status()
@@ -389,6 +419,7 @@ class IngestCentre:
             old, self.engine = self.engine, None
             try:
                 old.unload()
+                log.info("Model %s unloaded", old.model_id)
             except Exception:  # noqa: BLE001
                 pass
             self.publish_status()
@@ -405,7 +436,9 @@ class IngestCentre:
             self.engine_loading = True
             self.publish_status()
             try:
+                log.info("Loading model %s", eng.model_id)
                 eng.load()
+                log.info("Model %s loaded in %.2f s", eng.model_id, eng.load_s)
             finally:
                 self.engine_loading = False
                 self.publish_status()
@@ -462,10 +495,12 @@ class IngestCentre:
             p.update(total=e["total"], done=0, batch_size=e["batch_size"], phase="generating")
             job._gen_t0 = time.monotonic()
         elif t == "model_loading":
+            log.info("Loading model %s for job %s", e["model_id"], job.id)
             p["phase"] = "loading model"
             self.engine_loading = True
             self.publish_status()
         elif t == "model_loaded":
+            log.info("Model %s loaded in %.2f s", e["model_id"], e["load_s"])
             p["phase"] = "generating"
             job._gen_t0 = time.monotonic()
             self.engine_loading = False
@@ -475,6 +510,7 @@ class IngestCentre:
             if p["batch_size"] == 1:
                 job.live = LivePage(e["page"])
         elif t == "page_finished":
+            log.info("Job %s page %d finished: status=%s tokens=%s seconds=%s", job.id, e["page"], e["status"], e["num_tokens"], e["seconds"])
             if job.live is not None and job.live.page == e["page"]:
                 self._flush(job, force=True)
                 job.live = None
@@ -669,6 +705,7 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
             try:
                 src.image(n)
             except Exception as e:  # noqa: BLE001
+                log.exception("Could not render page %d for %s", n, doc["id"])
                 raise HTTPException(500, f"could not render page: {e}") from e
             finally:
                 src.close()
@@ -721,6 +758,7 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
         try:
             info = build_exports(lib, doc_id)
         except Exception as e:  # noqa: BLE001
+            log.exception("Could not rebuild exports for %s", doc_id)
             raise HTTPException(500, f"export failed: {type(e).__name__}: {e}") from e
         centre.publish({"type": "exports_built", "doc_id": doc_id, "files": info["files"], "merge": info["merge"]})
         return info
@@ -824,6 +862,7 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
             except (IngestError, ValueError) as e:
                 errors.append({"file": up.filename, "error": str(e)})
             except Exception as e:  # noqa: BLE001
+                log.exception("Could not ingest upload %r", up.filename)
                 errors.append({"file": up.filename, "error": f"could not read file: {type(e).__name__}: {e}"})
             finally:
                 shutil.rmtree(stage, ignore_errors=True)
@@ -874,16 +913,12 @@ def _prepare_upload(lib: Library, centre: IngestCentre, path: Path, opts: Ingest
                             origin={"upload": path.name})
 
 
-def run(library: str | Path | None = None, host: str = "127.0.0.1", port: int = 8642, preload: bool = False) -> None:
+def run(library: str | Path | None = None, host: str = "127.0.0.1", port: int = 8642, preload: bool = False,
+        log_level: str = "INFO") -> None:
     import uvicorn
 
     app = create_app(library)
     lib: Library = app.state.lib
-    if app.state.interrupted:
-        print(f"marked interrupted (resumable): {', '.join(app.state.interrupted)}")
-    if preload:
-        app.state.centre.preload()
-    print(f"Docling OCR on http://{host}:{port}   library: {lib.root.resolve()}")
     centre: IngestCentre = app.state.centre
 
     class Server(uvicorn.Server):
@@ -892,11 +927,15 @@ def run(library: str | Path | None = None, host: str = "127.0.0.1", port: int = 
             # shutdown would do it too, but uvicorn only gets there once every connection is closed.
             # Off the signal handler's thread, because stop() takes locks.
             if not self.should_exit:
-                print("stopping ...", flush=True)
                 threading.Thread(target=centre.stop, daemon=True, name="stop").start()
             super().handle_exit(sig, frame)
 
-    server = Server(uvicorn.Config(app, host=host, port=port, log_level="warning", timeout_graceful_shutdown=5))
+    server = Server(uvicorn.Config(app, host=host, port=port,
+                                   log_config=log_config(log_level.upper(), __name__), timeout_graceful_shutdown=5))
+    log.info("Serving library %s at http://%s:%d", lib.root.resolve(), host, port)
+    log.info("Documents marked interrupted: %s", ", ".join(app.state.interrupted) or "none")
+    if preload:
+        centre.preload()
     server.run()
     if not server.started:
         sys.exit(3)
@@ -910,8 +949,9 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8642)
     ap.add_argument("--preload", action="store_true")
+    add_log_level(ap)
     a = ap.parse_args()
-    run(a.library, a.host, a.port, a.preload)
+    run(a.library, a.host, a.port, a.preload, a.log_level)
 
 
 if __name__ == "__main__":

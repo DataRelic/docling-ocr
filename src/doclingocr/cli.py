@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .engine import MAX_NEW_TOKENS, MODELS, default_model
+from .server_logging import add_log_level
 
 
 def _console() -> None:
@@ -250,7 +251,7 @@ def cmd_bench(args) -> int:
 def cmd_serve(args) -> int:
     from . import serve
 
-    serve.run(library=args.library, host=args.host, port=args.port, preload=args.preload)
+    serve.run(library=args.library, host=args.host, port=args.port, preload=args.preload, log_level=args.log_level)
     return 0
 
 
@@ -317,6 +318,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--host", default="127.0.0.1", help="bind address (default 127.0.0.1: this machine only)")
     p.add_argument("--port", type=int, default=8642)
     p.add_argument("--preload", action="store_true", help="load the configured model at startup (default 2b)")
+    add_log_level(p)
     p.set_defaults(func=cmd_serve)
     return ap
 
