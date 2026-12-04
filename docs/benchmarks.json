@@ -1,0 +1,2773 @@
+{
+ "environment": {
+  "date": "2026-12-04",
+  "os": "Windows-11-10.0.26200-SP0",
+  "python": "3.12.12",
+  "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "torch": "2.15.0+cu132",
+  "cuda_runtime": "13.2",
+  "gpu": "NVIDIA GeForce RTX 4090",
+  "transformers": "5.26.0",
+  "docling-core": "2.109.0",
+  "accelerate": "1.16.0",
+  "pillow": "13.0.0",
+  "pypdfium2": "5.15.2",
+  "driver": "610.88",
+  "gpu_memory": "24564 MiB"
+ },
+ "num_pages": 24,
+ "nist_pages": 12,
+ "page_ids": [
+  "nist_p01",
+  "nist_p02",
+  "nist_p03",
+  "nist_p04",
+  "nist_p05",
+  "nist_p06",
+  "nist_p07",
+  "nist_p08",
+  "nist_p09",
+  "nist_p10",
+  "nist_p11",
+  "nist_p12",
+  "docling_report_p1",
+  "docling_report_p2_code",
+  "doclaynet_p1_twocol",
+  "transformer_p3_figure",
+  "transformer_p9_table",
+  "vae_p13_formulas",
+  "cisco_annual_report_p48",
+  "egov_survey_charts",
+  "form_de_gewerbeanmeldung",
+  "handwritten_notes_en",
+  "cn_research_report",
+  "cn_newspaper"
+ ],
+ "models": [
+  {
+   "alias": "2b",
+   "model_id": "ibm-granite/granite-docling-v2-2b",
+   "revision": "1a542535d21bf6cc423f9b0fa96e94641b65217a",
+   "load_s": 5.24,
+   "runs": [
+    {
+     "batch_size": 1,
+     "pages": 24,
+     "wall_s": 340.6,
+     "pages_per_s": 0.07,
+     "tokens_per_s": 58.7,
+     "s_per_page_median": 10.38,
+     "s_per_page_max": 68.32,
+     "tokens_total": 20002,
+     "vram_peak_gb": 5.56,
+     "truncated": 0,
+     "failed": 0,
+     "conversion_failures": 0,
+     "fine_route_pages": 0,
+     "per_page": [
+      {
+       "id": "nist_p01",
+       "status": "done",
+       "tokens": 64,
+       "seconds": 1.25,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 5
+      },
+      {
+       "id": "nist_p02",
+       "status": "done",
+       "tokens": 150,
+       "seconds": 2.64,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 8
+      },
+      {
+       "id": "nist_p03",
+       "status": "done",
+       "tokens": 348,
+       "seconds": 5.85,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 5
+      },
+      {
+       "id": "nist_p04",
+       "status": "done",
+       "tokens": 451,
+       "seconds": 7.57,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 3
+      },
+      {
+       "id": "nist_p05",
+       "status": "done",
+       "tokens": 424,
+       "seconds": 7.14,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 15
+      },
+      {
+       "id": "nist_p06",
+       "status": "done",
+       "tokens": 648,
+       "seconds": 11.06,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p07",
+       "status": "done",
+       "tokens": 682,
+       "seconds": 11.56,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p08",
+       "status": "done",
+       "tokens": 433,
+       "seconds": 7.42,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 8
+      },
+      {
+       "id": "nist_p09",
+       "status": "done",
+       "tokens": 620,
+       "seconds": 10.54,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 12
+      },
+      {
+       "id": "nist_p10",
+       "status": "done",
+       "tokens": 432,
+       "seconds": 7.49,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 11
+      },
+      {
+       "id": "nist_p11",
+       "status": "done",
+       "tokens": 584,
+       "seconds": 9.91,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "nist_p12",
+       "status": "done",
+       "tokens": 608,
+       "seconds": 10.22,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "docling_report_p1",
+       "status": "done",
+       "tokens": 565,
+       "seconds": 9.89,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 13
+      },
+      {
+       "id": "docling_report_p2_code",
+       "status": "done",
+       "tokens": 825,
+       "seconds": 13.98,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 19
+      },
+      {
+       "id": "doclaynet_p1_twocol",
+       "status": "done",
+       "tokens": 1468,
+       "seconds": 24.44,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 58
+      },
+      {
+       "id": "transformer_p3_figure",
+       "status": "done",
+       "tokens": 739,
+       "seconds": 12.82,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 42
+      },
+      {
+       "id": "transformer_p9_table",
+       "status": "done",
+       "tokens": 1153,
+       "seconds": 19.89,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "vae_p13_formulas",
+       "status": "done",
+       "tokens": 1351,
+       "seconds": 22.84,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 20
+      },
+      {
+       "id": "cisco_annual_report_p48",
+       "status": "done",
+       "tokens": 1104,
+       "seconds": 18.61,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "egov_survey_charts",
+       "status": "done",
+       "tokens": 266,
+       "seconds": 4.65,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 7
+      },
+      {
+       "id": "form_de_gewerbeanmeldung",
+       "status": "done",
+       "tokens": 1326,
+       "seconds": 22.23,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 90
+      },
+      {
+       "id": "handwritten_notes_en",
+       "status": "done",
+       "tokens": 425,
+       "seconds": 7.5,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 21
+      },
+      {
+       "id": "cn_research_report",
+       "status": "done",
+       "tokens": 1230,
+       "seconds": 21.07,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 38
+      },
+      {
+       "id": "cn_newspaper",
+       "status": "done",
+       "tokens": 4106,
+       "seconds": 68.32,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 78
+      }
+     ]
+    },
+    {
+     "batch_size": 4,
+     "pages": 24,
+     "wall_s": 203.8,
+     "pages_per_s": 0.118,
+     "tokens_per_s": 98.5,
+     "s_per_page_median": 11.11,
+     "s_per_page_max": 115.76,
+     "tokens_total": 20083,
+     "vram_peak_gb": 9.82,
+     "truncated": 0,
+     "failed": 0,
+     "conversion_failures": 0,
+     "fine_route_pages": 0,
+     "per_page": [
+      {
+       "id": "nist_p01",
+       "status": "done",
+       "tokens": 64,
+       "seconds": 1.55,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 5
+      },
+      {
+       "id": "nist_p02",
+       "status": "done",
+       "tokens": 150,
+       "seconds": 3.2,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 8
+      },
+      {
+       "id": "nist_p03",
+       "status": "done",
+       "tokens": 348,
+       "seconds": 6.59,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 5
+      },
+      {
+       "id": "nist_p04",
+       "status": "done",
+       "tokens": 451,
+       "seconds": 8.34,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 3
+      },
+      {
+       "id": "nist_p05",
+       "status": "done",
+       "tokens": 424,
+       "seconds": 7.56,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 15
+      },
+      {
+       "id": "nist_p06",
+       "status": "done",
+       "tokens": 648,
+       "seconds": 11.35,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p07",
+       "status": "done",
+       "tokens": 682,
+       "seconds": 11.95,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p08",
+       "status": "done",
+       "tokens": 433,
+       "seconds": 7.71,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 8
+      },
+      {
+       "id": "nist_p09",
+       "status": "done",
+       "tokens": 620,
+       "seconds": 10.87,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 12
+      },
+      {
+       "id": "nist_p10",
+       "status": "done",
+       "tokens": 432,
+       "seconds": 7.65,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 11
+      },
+      {
+       "id": "nist_p11",
+       "status": "done",
+       "tokens": 584,
+       "seconds": 10.25,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "nist_p12",
+       "status": "done",
+       "tokens": 608,
+       "seconds": 10.66,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "docling_report_p1",
+       "status": "done",
+       "tokens": 565,
+       "seconds": 10.14,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 13
+      },
+      {
+       "id": "docling_report_p2_code",
+       "status": "done",
+       "tokens": 825,
+       "seconds": 14.64,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 19
+      },
+      {
+       "id": "doclaynet_p1_twocol",
+       "status": "done",
+       "tokens": 1547,
+       "seconds": 26.91,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 54
+      },
+      {
+       "id": "transformer_p3_figure",
+       "status": "done",
+       "tokens": 739,
+       "seconds": 13.21,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 42
+      },
+      {
+       "id": "transformer_p9_table",
+       "status": "done",
+       "tokens": 1154,
+       "seconds": 21.21,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "vae_p13_formulas",
+       "status": "done",
+       "tokens": 1351,
+       "seconds": 24.64,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 20
+      },
+      {
+       "id": "cisco_annual_report_p48",
+       "status": "done",
+       "tokens": 1104,
+       "seconds": 20.35,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "egov_survey_charts",
+       "status": "done",
+       "tokens": 266,
+       "seconds": 5.06,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 7
+      },
+      {
+       "id": "form_de_gewerbeanmeldung",
+       "status": "done",
+       "tokens": 1326,
+       "seconds": 35.78,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 90
+      },
+      {
+       "id": "handwritten_notes_en",
+       "status": "done",
+       "tokens": 425,
+       "seconds": 12.48,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 21
+      },
+      {
+       "id": "cn_research_report",
+       "status": "done",
+       "tokens": 1230,
+       "seconds": 33.25,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 38
+      },
+      {
+       "id": "cn_newspaper",
+       "status": "done",
+       "tokens": 4107,
+       "seconds": 115.76,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 78
+      }
+     ]
+    },
+    {
+     "batch_size": 8,
+     "pages": 24,
+     "wall_s": 198.2,
+     "pages_per_s": 0.121,
+     "tokens_per_s": 103.6,
+     "s_per_page_median": 12.04,
+     "s_per_page_max": 144.7,
+     "tokens_total": 20540,
+     "vram_peak_gb": 15.01,
+     "truncated": 0,
+     "failed": 0,
+     "conversion_failures": 0,
+     "fine_route_pages": 0,
+     "per_page": [
+      {
+       "id": "nist_p01",
+       "status": "done",
+       "tokens": 64,
+       "seconds": 1.88,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 5
+      },
+      {
+       "id": "nist_p02",
+       "status": "done",
+       "tokens": 150,
+       "seconds": 3.39,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 8
+      },
+      {
+       "id": "nist_p03",
+       "status": "done",
+       "tokens": 348,
+       "seconds": 6.84,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 5
+      },
+      {
+       "id": "nist_p04",
+       "status": "done",
+       "tokens": 451,
+       "seconds": 8.65,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 3
+      },
+      {
+       "id": "nist_p05",
+       "status": "done",
+       "tokens": 424,
+       "seconds": 8.19,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 15
+      },
+      {
+       "id": "nist_p06",
+       "status": "done",
+       "tokens": 648,
+       "seconds": 12.12,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p07",
+       "status": "done",
+       "tokens": 682,
+       "seconds": 12.71,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p08",
+       "status": "done",
+       "tokens": 433,
+       "seconds": 8.35,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 8
+      },
+      {
+       "id": "nist_p09",
+       "status": "done",
+       "tokens": 620,
+       "seconds": 11.57,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 12
+      },
+      {
+       "id": "nist_p10",
+       "status": "done",
+       "tokens": 432,
+       "seconds": 8.25,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 11
+      },
+      {
+       "id": "nist_p11",
+       "status": "done",
+       "tokens": 584,
+       "seconds": 10.93,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "nist_p12",
+       "status": "done",
+       "tokens": 608,
+       "seconds": 11.34,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "docling_report_p1",
+       "status": "done",
+       "tokens": 565,
+       "seconds": 10.58,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 13
+      },
+      {
+       "id": "docling_report_p2_code",
+       "status": "done",
+       "tokens": 825,
+       "seconds": 15.35,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 19
+      },
+      {
+       "id": "doclaynet_p1_twocol",
+       "status": "done",
+       "tokens": 1997,
+       "seconds": 35.5,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 68
+      },
+      {
+       "id": "transformer_p3_figure",
+       "status": "done",
+       "tokens": 739,
+       "seconds": 13.83,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 42
+      },
+      {
+       "id": "transformer_p9_table",
+       "status": "done",
+       "tokens": 1154,
+       "seconds": 39.44,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "vae_p13_formulas",
+       "status": "done",
+       "tokens": 1351,
+       "seconds": 45.68,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 20
+      },
+      {
+       "id": "cisco_annual_report_p48",
+       "status": "done",
+       "tokens": 1104,
+       "seconds": 37.87,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "egov_survey_charts",
+       "status": "done",
+       "tokens": 266,
+       "seconds": 11.95,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 7
+      },
+      {
+       "id": "form_de_gewerbeanmeldung",
+       "status": "done",
+       "tokens": 1325,
+       "seconds": 44.85,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 89
+      },
+      {
+       "id": "handwritten_notes_en",
+       "status": "done",
+       "tokens": 425,
+       "seconds": 17.0,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 21
+      },
+      {
+       "id": "cn_research_report",
+       "status": "done",
+       "tokens": 1230,
+       "seconds": 41.84,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 38
+      },
+      {
+       "id": "cn_newspaper",
+       "status": "done",
+       "tokens": 4115,
+       "seconds": 144.7,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": null,
+       "conversion_ok": true,
+       "num_elements": 79
+      }
+     ]
+    }
+   ],
+   "batch_vs_bs1": [
+    {
+     "batch_size": 4,
+     "per_page": [
+      {
+       "id": "nist_p01",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 5,
+       "elements": 5,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p02",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 8,
+       "elements": 8,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p03",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 5,
+       "elements": 5,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p04",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 3,
+       "elements": 3,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p05",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 15,
+       "elements": 15,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p06",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p07",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p08",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 8,
+       "elements": 8,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p09",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 12,
+       "elements": 12,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p10",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 11,
+       "elements": 11,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p11",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p12",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "docling_report_p1",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 13,
+       "elements": 13,
+       "element_diff": 0
+      },
+      {
+       "id": "docling_report_p2_code",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 19,
+       "elements": 19,
+       "element_diff": 0
+      },
+      {
+       "id": "doclaynet_p1_twocol",
+       "similarity": 0.7834,
+       "identical_tokens": false,
+       "elements_ref": 58,
+       "elements": 54,
+       "element_diff": -4
+      },
+      {
+       "id": "transformer_p3_figure",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 42,
+       "elements": 42,
+       "element_diff": 0
+      },
+      {
+       "id": "transformer_p9_table",
+       "similarity": 0.9925,
+       "identical_tokens": false,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "vae_p13_formulas",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 20,
+       "elements": 20,
+       "element_diff": 0
+      },
+      {
+       "id": "cisco_annual_report_p48",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "egov_survey_charts",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 7,
+       "elements": 7,
+       "element_diff": 0
+      },
+      {
+       "id": "form_de_gewerbeanmeldung",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 90,
+       "elements": 90,
+       "element_diff": 0
+      },
+      {
+       "id": "handwritten_notes_en",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 21,
+       "elements": 21,
+       "element_diff": 0
+      },
+      {
+       "id": "cn_research_report",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 38,
+       "elements": 38,
+       "element_diff": 0
+      },
+      {
+       "id": "cn_newspaper",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 78,
+       "elements": 78,
+       "element_diff": 0
+      }
+     ],
+     "similarity_mean": 0.9907,
+     "similarity_median": 1.0,
+     "similarity_min": 0.7834,
+     "identical_pages": 14,
+     "element_abs_diff_mean": 0.17,
+     "element_abs_diff_max": 4
+    },
+    {
+     "batch_size": 8,
+     "per_page": [
+      {
+       "id": "nist_p01",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 5,
+       "elements": 5,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p02",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 8,
+       "elements": 8,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p03",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 5,
+       "elements": 5,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p04",
+       "similarity": 0.9991,
+       "identical_tokens": false,
+       "elements_ref": 3,
+       "elements": 3,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p05",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 15,
+       "elements": 15,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p06",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p07",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p08",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 8,
+       "elements": 8,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p09",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 12,
+       "elements": 12,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p10",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 11,
+       "elements": 11,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p11",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p12",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "docling_report_p1",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 13,
+       "elements": 13,
+       "element_diff": 0
+      },
+      {
+       "id": "docling_report_p2_code",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 19,
+       "elements": 19,
+       "element_diff": 0
+      },
+      {
+       "id": "doclaynet_p1_twocol",
+       "similarity": 0.6489,
+       "identical_tokens": false,
+       "elements_ref": 58,
+       "elements": 68,
+       "element_diff": 10
+      },
+      {
+       "id": "transformer_p3_figure",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 42,
+       "elements": 42,
+       "element_diff": 0
+      },
+      {
+       "id": "transformer_p9_table",
+       "similarity": 0.9905,
+       "identical_tokens": false,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "vae_p13_formulas",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 20,
+       "elements": 20,
+       "element_diff": 0
+      },
+      {
+       "id": "cisco_annual_report_p48",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "egov_survey_charts",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 7,
+       "elements": 7,
+       "element_diff": 0
+      },
+      {
+       "id": "form_de_gewerbeanmeldung",
+       "similarity": 0.8323,
+       "identical_tokens": false,
+       "elements_ref": 90,
+       "elements": 89,
+       "element_diff": -1
+      },
+      {
+       "id": "handwritten_notes_en",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 21,
+       "elements": 21,
+       "element_diff": 0
+      },
+      {
+       "id": "cn_research_report",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 38,
+       "elements": 38,
+       "element_diff": 0
+      },
+      {
+       "id": "cn_newspaper",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 78,
+       "elements": 79,
+       "element_diff": 1
+      }
+     ],
+     "similarity_mean": 0.9779,
+     "similarity_median": 1.0,
+     "similarity_min": 0.6489,
+     "identical_pages": 13,
+     "element_abs_diff_mean": 0.5,
+     "element_abs_diff_max": 10
+    }
+   ],
+   "ref_tok_s_before": 55.4,
+   "ref_tok_s_after": 57.0
+  },
+  {
+   "alias": "500m",
+   "model_id": "ibm-granite/granite-docling-v2-500m",
+   "revision": "54ee27705cf09546fe711a6641a30fc65db52bf9",
+   "load_s": 2.52,
+   "runs": [
+    {
+     "batch_size": 1,
+     "pages": 24,
+     "wall_s": 389.3,
+     "pages_per_s": 0.062,
+     "tokens_per_s": 51.7,
+     "s_per_page_median": 11.77,
+     "s_per_page_max": 75.18,
+     "tokens_total": 20142,
+     "vram_peak_gb": 1.56,
+     "truncated": 0,
+     "failed": 0,
+     "conversion_failures": 0,
+     "fine_route_pages": 2,
+     "per_page": [
+      {
+       "id": "nist_p01",
+       "status": "done",
+       "tokens": 74,
+       "seconds": 1.5,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 6
+      },
+      {
+       "id": "nist_p02",
+       "status": "done",
+       "tokens": 141,
+       "seconds": 3.0,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 7
+      },
+      {
+       "id": "nist_p03",
+       "status": "done",
+       "tokens": 349,
+       "seconds": 6.81,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 5
+      },
+      {
+       "id": "nist_p04",
+       "status": "done",
+       "tokens": 451,
+       "seconds": 8.66,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 3
+      },
+      {
+       "id": "nist_p05",
+       "status": "done",
+       "tokens": 425,
+       "seconds": 8.25,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 14
+      },
+      {
+       "id": "nist_p06",
+       "status": "done",
+       "tokens": 647,
+       "seconds": 12.52,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p07",
+       "status": "done",
+       "tokens": 683,
+       "seconds": 13.4,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p08",
+       "status": "done",
+       "tokens": 434,
+       "seconds": 8.45,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 8
+      },
+      {
+       "id": "nist_p09",
+       "status": "done",
+       "tokens": 620,
+       "seconds": 11.95,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 12
+      },
+      {
+       "id": "nist_p10",
+       "status": "done",
+       "tokens": 432,
+       "seconds": 8.48,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 11
+      },
+      {
+       "id": "nist_p11",
+       "status": "done",
+       "tokens": 585,
+       "seconds": 11.24,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "nist_p12",
+       "status": "done",
+       "tokens": 608,
+       "seconds": 11.59,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "docling_report_p1",
+       "status": "done",
+       "tokens": 567,
+       "seconds": 10.94,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 13
+      },
+      {
+       "id": "docling_report_p2_code",
+       "status": "done",
+       "tokens": 817,
+       "seconds": 15.89,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 19
+      },
+      {
+       "id": "doclaynet_p1_twocol",
+       "status": "done",
+       "tokens": 1181,
+       "seconds": 23.01,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 29
+      },
+      {
+       "id": "transformer_p3_figure",
+       "status": "done",
+       "tokens": 581,
+       "seconds": 11.39,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 22
+      },
+      {
+       "id": "transformer_p9_table",
+       "status": "done",
+       "tokens": 1147,
+       "seconds": 22.11,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "vae_p13_formulas",
+       "status": "done",
+       "tokens": 1369,
+       "seconds": 27.66,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 20
+      },
+      {
+       "id": "cisco_annual_report_p48",
+       "status": "done",
+       "tokens": 1136,
+       "seconds": 21.79,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "egov_survey_charts",
+       "status": "done",
+       "tokens": 825,
+       "seconds": 15.85,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 65
+      },
+      {
+       "id": "form_de_gewerbeanmeldung",
+       "status": "done",
+       "tokens": 1317,
+       "seconds": 24.96,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 76
+      },
+      {
+       "id": "handwritten_notes_en",
+       "status": "done",
+       "tokens": 433,
+       "seconds": 8.17,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 21
+      },
+      {
+       "id": "cn_research_report",
+       "status": "done",
+       "tokens": 1193,
+       "seconds": 22.13,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "fine",
+       "conversion_ok": true,
+       "num_elements": 20
+      },
+      {
+       "id": "cn_newspaper",
+       "status": "done",
+       "tokens": 4127,
+       "seconds": 75.18,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "fine",
+       "conversion_ok": true,
+       "num_elements": 79
+      }
+     ]
+    },
+    {
+     "batch_size": 4,
+     "pages": 24,
+     "wall_s": 190.7,
+     "pages_per_s": 0.126,
+     "tokens_per_s": 104.4,
+     "s_per_page_median": 11.74,
+     "s_per_page_max": 80.23,
+     "tokens_total": 19913,
+     "vram_peak_gb": 2.11,
+     "truncated": 0,
+     "failed": 0,
+     "conversion_failures": 0,
+     "fine_route_pages": 2,
+     "per_page": [
+      {
+       "id": "nist_p01",
+       "status": "done",
+       "tokens": 74,
+       "seconds": 1.56,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 6
+      },
+      {
+       "id": "nist_p02",
+       "status": "done",
+       "tokens": 141,
+       "seconds": 2.81,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 7
+      },
+      {
+       "id": "nist_p03",
+       "status": "done",
+       "tokens": 349,
+       "seconds": 6.75,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 5
+      },
+      {
+       "id": "nist_p04",
+       "status": "done",
+       "tokens": 451,
+       "seconds": 8.71,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 3
+      },
+      {
+       "id": "nist_p05",
+       "status": "done",
+       "tokens": 425,
+       "seconds": 8.44,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 14
+      },
+      {
+       "id": "nist_p06",
+       "status": "done",
+       "tokens": 647,
+       "seconds": 12.85,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p07",
+       "status": "done",
+       "tokens": 683,
+       "seconds": 13.53,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p08",
+       "status": "done",
+       "tokens": 434,
+       "seconds": 8.62,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 8
+      },
+      {
+       "id": "nist_p09",
+       "status": "done",
+       "tokens": 620,
+       "seconds": 11.85,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 12
+      },
+      {
+       "id": "nist_p10",
+       "status": "done",
+       "tokens": 433,
+       "seconds": 8.26,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 11
+      },
+      {
+       "id": "nist_p11",
+       "status": "done",
+       "tokens": 585,
+       "seconds": 11.19,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "nist_p12",
+       "status": "done",
+       "tokens": 608,
+       "seconds": 11.63,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "docling_report_p1",
+       "status": "done",
+       "tokens": 567,
+       "seconds": 11.27,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 13
+      },
+      {
+       "id": "docling_report_p2_code",
+       "status": "done",
+       "tokens": 817,
+       "seconds": 16.01,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 19
+      },
+      {
+       "id": "doclaynet_p1_twocol",
+       "status": "done",
+       "tokens": 996,
+       "seconds": 19.38,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 26
+      },
+      {
+       "id": "transformer_p3_figure",
+       "status": "done",
+       "tokens": 580,
+       "seconds": 11.52,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 22
+      },
+      {
+       "id": "transformer_p9_table",
+       "status": "done",
+       "tokens": 1147,
+       "seconds": 21.97,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "vae_p13_formulas",
+       "status": "done",
+       "tokens": 1370,
+       "seconds": 26.27,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 20
+      },
+      {
+       "id": "cisco_annual_report_p48",
+       "status": "done",
+       "tokens": 1136,
+       "seconds": 21.74,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "egov_survey_charts",
+       "status": "done",
+       "tokens": 771,
+       "seconds": 14.65,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 59
+      },
+      {
+       "id": "form_de_gewerbeanmeldung",
+       "status": "done",
+       "tokens": 1317,
+       "seconds": 25.62,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 76
+      },
+      {
+       "id": "handwritten_notes_en",
+       "status": "done",
+       "tokens": 432,
+       "seconds": 8.75,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 21
+      },
+      {
+       "id": "cn_research_report",
+       "status": "done",
+       "tokens": 1193,
+       "seconds": 23.91,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "fine",
+       "conversion_ok": true,
+       "num_elements": 20
+      },
+      {
+       "id": "cn_newspaper",
+       "status": "done",
+       "tokens": 4137,
+       "seconds": 80.23,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "fine",
+       "conversion_ok": true,
+       "num_elements": 80
+      }
+     ]
+    },
+    {
+     "batch_size": 8,
+     "pages": 24,
+     "wall_s": 149.0,
+     "pages_per_s": 0.161,
+     "tokens_per_s": 134.9,
+     "s_per_page_median": 12.11,
+     "s_per_page_max": 77.35,
+     "tokens_total": 20094,
+     "vram_peak_gb": 2.11,
+     "truncated": 0,
+     "failed": 0,
+     "conversion_failures": 0,
+     "fine_route_pages": 2,
+     "per_page": [
+      {
+       "id": "nist_p01",
+       "status": "done",
+       "tokens": 74,
+       "seconds": 1.62,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 6
+      },
+      {
+       "id": "nist_p02",
+       "status": "done",
+       "tokens": 141,
+       "seconds": 3.15,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 7
+      },
+      {
+       "id": "nist_p03",
+       "status": "done",
+       "tokens": 349,
+       "seconds": 7.8,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 5
+      },
+      {
+       "id": "nist_p04",
+       "status": "done",
+       "tokens": 451,
+       "seconds": 9.84,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 3
+      },
+      {
+       "id": "nist_p05",
+       "status": "done",
+       "tokens": 425,
+       "seconds": 9.34,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 14
+      },
+      {
+       "id": "nist_p06",
+       "status": "done",
+       "tokens": 647,
+       "seconds": 13.61,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p07",
+       "status": "done",
+       "tokens": 683,
+       "seconds": 14.32,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "nist_p08",
+       "status": "done",
+       "tokens": 434,
+       "seconds": 9.52,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 8
+      },
+      {
+       "id": "nist_p09",
+       "status": "done",
+       "tokens": 620,
+       "seconds": 12.22,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 12
+      },
+      {
+       "id": "nist_p10",
+       "status": "done",
+       "tokens": 433,
+       "seconds": 8.62,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 11
+      },
+      {
+       "id": "nist_p11",
+       "status": "done",
+       "tokens": 585,
+       "seconds": 11.57,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "nist_p12",
+       "status": "done",
+       "tokens": 608,
+       "seconds": 12.0,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 9
+      },
+      {
+       "id": "docling_report_p1",
+       "status": "done",
+       "tokens": 567,
+       "seconds": 11.23,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 13
+      },
+      {
+       "id": "docling_report_p2_code",
+       "status": "done",
+       "tokens": 817,
+       "seconds": 16.04,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 19
+      },
+      {
+       "id": "doclaynet_p1_twocol",
+       "status": "done",
+       "tokens": 1174,
+       "seconds": 22.82,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 29
+      },
+      {
+       "id": "transformer_p3_figure",
+       "status": "done",
+       "tokens": 589,
+       "seconds": 11.64,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 23
+      },
+      {
+       "id": "transformer_p9_table",
+       "status": "done",
+       "tokens": 1147,
+       "seconds": 24.94,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "vae_p13_formulas",
+       "status": "done",
+       "tokens": 1369,
+       "seconds": 29.61,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 20
+      },
+      {
+       "id": "cisco_annual_report_p48",
+       "status": "done",
+       "tokens": 1136,
+       "seconds": 24.71,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 10
+      },
+      {
+       "id": "egov_survey_charts",
+       "status": "done",
+       "tokens": 771,
+       "seconds": 16.8,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 59
+      },
+      {
+       "id": "form_de_gewerbeanmeldung",
+       "status": "done",
+       "tokens": 1311,
+       "seconds": 28.4,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 75
+      },
+      {
+       "id": "handwritten_notes_en",
+       "status": "done",
+       "tokens": 433,
+       "seconds": 9.53,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "coarse",
+       "conversion_ok": true,
+       "num_elements": 21
+      },
+      {
+       "id": "cn_research_report",
+       "status": "done",
+       "tokens": 1193,
+       "seconds": 22.66,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "fine",
+       "conversion_ok": true,
+       "num_elements": 20
+      },
+      {
+       "id": "cn_newspaper",
+       "status": "done",
+       "tokens": 4137,
+       "seconds": 77.35,
+       "stop_reason": "eos",
+       "truncated": false,
+       "route": "fine",
+       "conversion_ok": true,
+       "num_elements": 80
+      }
+     ]
+    }
+   ],
+   "batch_vs_bs1": [
+    {
+     "batch_size": 4,
+     "per_page": [
+      {
+       "id": "nist_p01",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 6,
+       "elements": 6,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p02",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 7,
+       "elements": 7,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p03",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 5,
+       "elements": 5,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p04",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 3,
+       "elements": 3,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p05",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 14,
+       "elements": 14,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p06",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p07",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p08",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 8,
+       "elements": 8,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p09",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 12,
+       "elements": 12,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p10",
+       "similarity": 0.9995,
+       "identical_tokens": false,
+       "elements_ref": 11,
+       "elements": 11,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p11",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p12",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "docling_report_p1",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 13,
+       "elements": 13,
+       "element_diff": 0
+      },
+      {
+       "id": "docling_report_p2_code",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 19,
+       "elements": 19,
+       "element_diff": 0
+      },
+      {
+       "id": "doclaynet_p1_twocol",
+       "similarity": 0.8464,
+       "identical_tokens": false,
+       "elements_ref": 29,
+       "elements": 26,
+       "element_diff": -3
+      },
+      {
+       "id": "transformer_p3_figure",
+       "similarity": 0.9928,
+       "identical_tokens": false,
+       "elements_ref": 22,
+       "elements": 22,
+       "element_diff": 0
+      },
+      {
+       "id": "transformer_p9_table",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "vae_p13_formulas",
+       "similarity": 0.998,
+       "identical_tokens": false,
+       "elements_ref": 20,
+       "elements": 20,
+       "element_diff": 0
+      },
+      {
+       "id": "cisco_annual_report_p48",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "egov_survey_charts",
+       "similarity": 0.9743,
+       "identical_tokens": false,
+       "elements_ref": 65,
+       "elements": 59,
+       "element_diff": -6
+      },
+      {
+       "id": "form_de_gewerbeanmeldung",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 76,
+       "elements": 76,
+       "element_diff": 0
+      },
+      {
+       "id": "handwritten_notes_en",
+       "similarity": 0.9948,
+       "identical_tokens": false,
+       "elements_ref": 21,
+       "elements": 21,
+       "element_diff": 0
+      },
+      {
+       "id": "cn_research_report",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 20,
+       "elements": 20,
+       "element_diff": 0
+      },
+      {
+       "id": "cn_newspaper",
+       "similarity": 0.9992,
+       "identical_tokens": false,
+       "elements_ref": 79,
+       "elements": 80,
+       "element_diff": 1
+      }
+     ],
+     "similarity_mean": 0.9919,
+     "similarity_median": 1.0,
+     "similarity_min": 0.8464,
+     "identical_pages": 10,
+     "element_abs_diff_mean": 0.42,
+     "element_abs_diff_max": 6
+    },
+    {
+     "batch_size": 8,
+     "per_page": [
+      {
+       "id": "nist_p01",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 6,
+       "elements": 6,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p02",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 7,
+       "elements": 7,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p03",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 5,
+       "elements": 5,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p04",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 3,
+       "elements": 3,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p05",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 14,
+       "elements": 14,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p06",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p07",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p08",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 8,
+       "elements": 8,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p09",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 12,
+       "elements": 12,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p10",
+       "similarity": 0.9995,
+       "identical_tokens": false,
+       "elements_ref": 11,
+       "elements": 11,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p11",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "nist_p12",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 9,
+       "elements": 9,
+       "element_diff": 0
+      },
+      {
+       "id": "docling_report_p1",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 13,
+       "elements": 13,
+       "element_diff": 0
+      },
+      {
+       "id": "docling_report_p2_code",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 19,
+       "elements": 19,
+       "element_diff": 0
+      },
+      {
+       "id": "doclaynet_p1_twocol",
+       "similarity": 0.9885,
+       "identical_tokens": false,
+       "elements_ref": 29,
+       "elements": 29,
+       "element_diff": 0
+      },
+      {
+       "id": "transformer_p3_figure",
+       "similarity": 0.9883,
+       "identical_tokens": false,
+       "elements_ref": 22,
+       "elements": 23,
+       "element_diff": 1
+      },
+      {
+       "id": "transformer_p9_table",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "vae_p13_formulas",
+       "similarity": 0.9994,
+       "identical_tokens": false,
+       "elements_ref": 20,
+       "elements": 20,
+       "element_diff": 0
+      },
+      {
+       "id": "cisco_annual_report_p48",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 10,
+       "elements": 10,
+       "element_diff": 0
+      },
+      {
+       "id": "egov_survey_charts",
+       "similarity": 0.9743,
+       "identical_tokens": false,
+       "elements_ref": 65,
+       "elements": 59,
+       "element_diff": -6
+      },
+      {
+       "id": "form_de_gewerbeanmeldung",
+       "similarity": 1.0,
+       "identical_tokens": false,
+       "elements_ref": 76,
+       "elements": 75,
+       "element_diff": -1
+      },
+      {
+       "id": "handwritten_notes_en",
+       "similarity": 0.9965,
+       "identical_tokens": false,
+       "elements_ref": 21,
+       "elements": 21,
+       "element_diff": 0
+      },
+      {
+       "id": "cn_research_report",
+       "similarity": 1.0,
+       "identical_tokens": true,
+       "elements_ref": 20,
+       "elements": 20,
+       "element_diff": 0
+      },
+      {
+       "id": "cn_newspaper",
+       "similarity": 0.9992,
+       "identical_tokens": false,
+       "elements_ref": 79,
+       "elements": 80,
+       "element_diff": 1
+      }
+     ],
+     "similarity_mean": 0.9977,
+     "similarity_median": 1.0,
+     "similarity_min": 0.9743,
+     "identical_pages": 8,
+     "element_abs_diff_mean": 0.38,
+     "element_abs_diff_max": 6
+    }
+   ],
+   "ref_tok_s_before": 49.1,
+   "ref_tok_s_after": 52.2
+  }
+ ],
+ "notes": [],
+ "agreement_500m_vs_2b": {
+  "per_page": [
+   {
+    "id": "nist_p01",
+    "similarity": 0.8085,
+    "identical_tokens": false,
+    "elements_ref": 5,
+    "elements": 6,
+    "element_diff": 1
+   },
+   {
+    "id": "nist_p02",
+    "similarity": 0.9973,
+    "identical_tokens": false,
+    "elements_ref": 8,
+    "elements": 7,
+    "element_diff": -1
+   },
+   {
+    "id": "nist_p03",
+    "similarity": 0.998,
+    "identical_tokens": false,
+    "elements_ref": 5,
+    "elements": 5,
+    "element_diff": 0
+   },
+   {
+    "id": "nist_p04",
+    "similarity": 1.0,
+    "identical_tokens": false,
+    "elements_ref": 3,
+    "elements": 3,
+    "element_diff": 0
+   },
+   {
+    "id": "nist_p05",
+    "similarity": 0.9945,
+    "identical_tokens": false,
+    "elements_ref": 15,
+    "elements": 14,
+    "element_diff": -1
+   },
+   {
+    "id": "nist_p06",
+    "similarity": 0.9955,
+    "identical_tokens": false,
+    "elements_ref": 9,
+    "elements": 9,
+    "element_diff": 0
+   },
+   {
+    "id": "nist_p07",
+    "similarity": 0.9958,
+    "identical_tokens": false,
+    "elements_ref": 9,
+    "elements": 9,
+    "element_diff": 0
+   },
+   {
+    "id": "nist_p08",
+    "similarity": 0.9973,
+    "identical_tokens": false,
+    "elements_ref": 8,
+    "elements": 8,
+    "element_diff": 0
+   },
+   {
+    "id": "nist_p09",
+    "similarity": 0.9985,
+    "identical_tokens": false,
+    "elements_ref": 12,
+    "elements": 12,
+    "element_diff": 0
+   },
+   {
+    "id": "nist_p10",
+    "similarity": 0.9995,
+    "identical_tokens": false,
+    "elements_ref": 11,
+    "elements": 11,
+    "element_diff": 0
+   },
+   {
+    "id": "nist_p11",
+    "similarity": 0.9993,
+    "identical_tokens": false,
+    "elements_ref": 10,
+    "elements": 10,
+    "element_diff": 0
+   },
+   {
+    "id": "nist_p12",
+    "similarity": 1.0,
+    "identical_tokens": false,
+    "elements_ref": 9,
+    "elements": 9,
+    "element_diff": 0
+   },
+   {
+    "id": "docling_report_p1",
+    "similarity": 0.9991,
+    "identical_tokens": false,
+    "elements_ref": 13,
+    "elements": 13,
+    "element_diff": 0
+   },
+   {
+    "id": "docling_report_p2_code",
+    "similarity": 0.9976,
+    "identical_tokens": false,
+    "elements_ref": 19,
+    "elements": 19,
+    "element_diff": 0
+   },
+   {
+    "id": "doclaynet_p1_twocol",
+    "similarity": 0.7289,
+    "identical_tokens": false,
+    "elements_ref": 58,
+    "elements": 29,
+    "element_diff": -29
+   },
+   {
+    "id": "transformer_p3_figure",
+    "similarity": 0.9097,
+    "identical_tokens": false,
+    "elements_ref": 42,
+    "elements": 22,
+    "element_diff": -20
+   },
+   {
+    "id": "transformer_p9_table",
+    "similarity": 0.9469,
+    "identical_tokens": false,
+    "elements_ref": 10,
+    "elements": 10,
+    "element_diff": 0
+   },
+   {
+    "id": "vae_p13_formulas",
+    "similarity": 0.9634,
+    "identical_tokens": false,
+    "elements_ref": 20,
+    "elements": 20,
+    "element_diff": 0
+   },
+   {
+    "id": "cisco_annual_report_p48",
+    "similarity": 0.9789,
+    "identical_tokens": false,
+    "elements_ref": 10,
+    "elements": 10,
+    "element_diff": 0
+   },
+   {
+    "id": "egov_survey_charts",
+    "similarity": 0.6267,
+    "identical_tokens": false,
+    "elements_ref": 7,
+    "elements": 65,
+    "element_diff": 58
+   },
+   {
+    "id": "form_de_gewerbeanmeldung",
+    "similarity": 0.7649,
+    "identical_tokens": false,
+    "elements_ref": 90,
+    "elements": 76,
+    "element_diff": -14
+   },
+   {
+    "id": "handwritten_notes_en",
+    "similarity": 0.9568,
+    "identical_tokens": false,
+    "elements_ref": 21,
+    "elements": 21,
+    "element_diff": 0
+   },
+   {
+    "id": "cn_research_report",
+    "similarity": 0.8288,
+    "identical_tokens": false,
+    "elements_ref": 38,
+    "elements": 20,
+    "element_diff": -18
+   },
+   {
+    "id": "cn_newspaper",
+    "similarity": 0.7922,
+    "identical_tokens": false,
+    "elements_ref": 78,
+    "elements": 79,
+    "element_diff": 1
+   }
+  ],
+  "similarity_mean": 0.9283,
+  "similarity_median": 0.995,
+  "similarity_min": 0.6267,
+  "identical_pages": 0,
+  "element_abs_diff_mean": 5.96,
+  "element_abs_diff_max": 58
+ }
+}

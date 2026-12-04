@@ -1,0 +1,30 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Generated data. Everything here is reproducible:
+#   uv run python scripts/fetch_samples.py      -> data/raw, data/samples
+#   uv run docling-ocr ingest --samples          -> library/
+# Sample pages come from sources whose licenses do not all allow redistribution
+# (arXiv non-exclusive license, OmniDocBench without a declared license), so the
+# images and the page results derived from them are kept out of git. The manifest
+# that records provenance and licensing stays tracked.
+data/raw/
+data/samples/*
+!data/samples/manifest.json
+
+# Document library (default location; override with --library or DOCLINGOCR_HOME).
+# The web app keeps its upload staging (.uploads/) and thumbnails (.cache/) inside it.
+library/
+
+# Model weights live in the Hugging Face cache (~/.cache/huggingface), never here.
+*.safetensors
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

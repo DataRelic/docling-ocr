@@ -1,0 +1,75 @@
+[project]
+name = "docling-ocr"
+version = "0.1.0"
+description = "Local ingest centre for IBM's Granite Docling V2: PDFs and images to Markdown, HTML, Docling JSON, DocLang, tables and figures, on your own NVIDIA GPU"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.12,<3.13"
+keywords = ["ocr", "document-conversion", "pdf", "granite-docling", "docling", "doclang", "local", "gpu"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Environment :: GPU :: NVIDIA CUDA",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Topic :: Text Processing :: Markup",
+]
+dependencies = [
+    "torch==2.15.0",
+    "torchvision>=0.29.1",
+    "transformers>=5.26.0,<6",
+    "accelerate>=1.16.0",
+    "docling-core>=2.109.0,<3",
+    "pillow>=12",
+    "pypdfium2>=5.15",
+    "huggingface-hub>=1.0",
+    "fastapi>=0.165",
+    "uvicorn>=0.55",
+    "python-multipart>=0.0.34",
+]
+
+[project.scripts]
+docling-ocr = "doclingocr.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/DataRelic/docling-ocr"
+Repository = "https://github.com/DataRelic/docling-ocr"
+Issues = "https://github.com/DataRelic/docling-ocr/issues"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.15"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/doclingocr"]
+
+# PyPI's Windows torch wheels are CPU-only; pull CUDA builds from the PyTorch index.
+# cu132 is the newest index carrying torch 2.15.0 for Windows/cp312 that the
+# development driver supports; with an older driver, point this at cu126/cu130 and
+# pin a torch version that index carries.
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu132", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cu132", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["data", "library"]
+
+[tool.ruff.lint]
+# Lint only: pyflakes, pycodestyle errors (not line length), import sorting. No formatter is used.
+select = ["F", "E4", "E7", "E9", "I"]

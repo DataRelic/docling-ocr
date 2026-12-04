@@ -1,0 +1,37 @@
+Docling OCR
+Copyright 2026 the Docling OCR contributors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Docling OCR is an independent project. It is not affiliated with, sponsored by or endorsed by IBM or the
+Docling project.
+
+Third-party material
+--------------------
+
+Model weights (not included, not redistributed)
+  Granite Docling V2 (granite-docling-v2-2b, granite-docling-v2-500m) is published by IBM under the
+  Apache License 2.0. This repository does not contain the weights. They are downloaded from Hugging Face
+  (https://huggingface.co/ibm-granite) into your Hugging Face cache the first time you run a model.
+  Please read the model cards for the licence and intended use.
+
+docling-core
+  https://github.com/docling-project/docling-core - MIT licence. Installed as a Python dependency and used
+  to convert DocLang into DoclingDocument, Markdown and HTML.
+
+Python dependencies
+  PyTorch, Transformers, Accelerate, huggingface-hub, Pillow, pypdfium2 (PDFium), FastAPI, Uvicorn and
+  python-multipart are installed from PyPI / the PyTorch index under their own licences; see each
+  package's metadata.
+
+KaTeX (loaded from a CDN, not included)
+  The web app's page loads KaTeX 0.16.9 (MIT licence, https://katex.org/) from cdnjs.cloudflare.com in your
+  browser to typeset formulas. Without network access formulas are shown as LaTeX source.
+
+Sample documents (not included)
+  The sample fetcher downloads source documents for local evaluation. The repository includes their
+  provenance (data/samples/manifest.json records the source URL, licence and attribution of each one) and
+  benchmark measurements. The screenshots use NIST AI 100-1 (public domain, U.S. Government work), and the
+  parser tests use project-authored examples. Several of the papers are under arXiv's non-exclusive
+  distribution licence and the OmniDocBench pages carry no declared licence, which is why those documents,
+  and the images and output derived from them, are kept out of git.

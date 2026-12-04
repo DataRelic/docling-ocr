@@ -1,0 +1,23 @@
+# HTTP API
+
+`docling-ocr serve` exposes the JSON API its web app uses. It is not a stable public API: it may change
+between versions. There is no authentication; the server binds to 127.0.0.1 by default.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/status` | GPU name and VRAM (from `nvidia-smi`), loaded model, library path, queue |
+| `GET /api/events` | Server-Sent Events for everything: `hello` (status + jobs on connect), `job_queued/started/progress/finished`, ingest events (`doc_started`, `page_started`, `page_finished`, `exports_built`, ...), `page_tokens` (batched live tokens with parsed elements), `status`, `doc_updated`, `doc_deleted` |
+| `GET /api/documents`, `GET/DELETE /api/documents/{id}` | list, one document (+ active job, folder, pages with timelines), delete |
+| `GET /api/documents/{id}/pages/{n}` | page result + a token/element view for the UI |
+| `GET /api/documents/{id}/pages/{n}/image`, `.../thumb`, `.../trace` | page PNG, JPEG thumbnail, recorded timeline |
+| `GET /api/documents/{id}/live` | tokens so far of the page being generated |
+| `POST /api/ingest` | multipart `files` + `model` (default: `$DOCLINGOCR_MODEL`, else `2b`), `prompt` or `tasks`, `pages`, `batch_size`, `record_timeline` |
+| `POST /api/documents/{id}/run` | re-run: `{model (default: the document's own model), prompt\|tasks, pages, force, retry_failed, batch_size, record_timeline}` |
+| `GET /api/jobs`, `POST /api/jobs/{job}/cancel` | queue and recent jobs, cancel |
+| `POST /api/documents/{id}/exports` | rebuild exports |
+| `GET /api/documents/{id}/exports/{path}` | one export file (`?download=1` for an attachment) |
+| `GET /api/documents/{id}/exports.zip` | all exports (`?formats=md,tables,...`) |
+
+Jobs run one at a time on one GPU worker thread. The job queue is kept in memory: jobs still queued when the
+server stops are not resumed automatically (their documents stay `queued`; "Run pending pages" starts them
+again). The file layout behind these endpoints is described in [library-format.md](library-format.md).

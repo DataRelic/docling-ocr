@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Docling OCR</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='3' width='22' height='26' rx='3' fill='%232f6fdf'/%3E%3Crect x='9' y='9' width='14' height='3' rx='1' fill='white'/%3E%3Crect x='9' y='15' width='10' height='3' rx='1' fill='white'/%3E%3Crect x='9' y='21' width='12' height='3' rx='1' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css?v=__V__">
+<!-- KaTeX is an optional enhancement: without it (offline) formulas show as LaTeX source. -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <a class="brand" href="#/" aria-label="Docling OCR home">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M8 8h8M8 12h5M8 16h7"/></svg>
+      <span class="brand-name">Docling OCR</span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="#/" data-route="library">Library</a>
+      <a href="#/ingest" data-route="ingest">Ingest<span class="nav-count" id="nav-count" hidden></span></a>
+    </nav>
+    <div class="topbar-spacer"></div>
+    <div class="status-wrap">
+      <button class="status-chip" id="status-chip" aria-haspopup="true" aria-expanded="false">
+        <span class="dot"></span><span class="txt">Connecting…</span>
+      </button>
+      <div class="status-pop" id="status-pop" hidden></div>
+    </div>
+  </header>
+  <main id="view" class="view"></main>
+</div>
+<div class="drop-overlay" id="drop-overlay" hidden>
+  <div class="drop-overlay-card">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>
+    <div class="t1">Drop to ingest</div>
+    <div class="t2">PDFs and images are added to the Ingest screen, where you choose options and start.</div>
+  </div>
+</div>
+<script type="module" src="/static/js/app.js?v=__V__"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      # The tests use a fake engine and never import torch (it is imported lazily, inside try blocks or
+      # engine methods), so the CUDA wheels are not installed here.
+      - name: Install dependencies
+        run: uv sync --no-install-package torch --no-install-package torchvision
+      - name: Ruff
+        run: uv run --no-sync ruff check .
+      - name: Pytest
+        run: uv run --no-sync pytest -q
