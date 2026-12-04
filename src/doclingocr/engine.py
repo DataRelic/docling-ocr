@@ -163,16 +163,19 @@ class Engine:
                 raise RuntimeError("CUDA is not available in this environment (check the torch build)")
             t0 = time.perf_counter()
             revision = model_revision(self.model_id)
-            self.processor = AutoProcessor.from_pretrained(self.model_id, revision=revision)
+            processor = AutoProcessor.from_pretrained(self.model_id, revision=revision)
             # use_kernels=False: Transformers 5 otherwise tries Hub kernels that need Triton,
             # which is not available on Windows.
-            self.model = AutoModelForImageTextToText.from_pretrained(
+            model = AutoModelForImageTextToText.from_pretrained(
                 self.model_id, revision=revision, dtype=torch.bfloat16, device_map=self.device, use_kernels=False)
-            self.model.eval()
-            self.token_texts = TokenTexts(self.processor.tokenizer)
-            self.revision = getattr(self.model.config, "_commit_hash", None) or _cached_revision(self.model_id)
-            self.has_router = getattr(getattr(self.model, "model", None), "density_router", None) is not None
+            model.eval()
+            token_texts = TokenTexts(processor.tokenizer)
+            revision = getattr(model.config, "_commit_hash", None) or _cached_revision(self.model_id)
+            has_router = getattr(getattr(model, "model", None), "density_router", None) is not None
+            self.processor, self.token_texts = processor, token_texts
+            self.revision, self.has_router = revision, has_router
             self.load_s = time.perf_counter() - t0
+            self.model = model  # loaded becomes true only once all dependencies are ready
 
     def unload(self) -> None:
         """Drop the model and free its VRAM (e.g. before loading the other model)."""
