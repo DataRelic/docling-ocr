@@ -55,6 +55,7 @@ from .library import (
     sha256_file,
 )
 from .server_logging import add_log_level, log_config
+from .uploads import reconcile_upload_staging, stage_upload
 
 log = logging.getLogger(__name__)
 
@@ -684,6 +685,8 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
     lib = library if isinstance(library, Library) else Library(library)
     lib.root.mkdir(parents=True, exist_ok=True)
     interrupted = lib.reconcile_interrupted()
+    staging = lib.root / ".uploads"
+    reconcile_upload_staging(staging)
     centre = IngestCentre(lib, engine_factory)
     if start_worker:
         centre.start()
@@ -699,7 +702,6 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
     app.state.lib = lib
     app.state.interrupted = interrupted
     cache = lib.root / ".cache"
-    staging = lib.root / ".uploads"
 
     def get_doc(doc_id: str) -> dict[str, Any]:
         try:
@@ -1009,27 +1011,25 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
             if ext not in PDF_EXT | IMAGE_EXT:
                 errors.append({"file": up.filename, "error": "unsupported file type (PDF or image expected)"})
                 continue
-            stage = staging / uuid.uuid4().hex
-            stage.mkdir(parents=True)
-            dst = stage / name
             try:
-                size = 0
-                with open(dst, "wb") as f:
-                    while chunk := await up.read(1 << 20):
-                        size += len(chunk)
-                        if size > MAX_UPLOAD:
-                            raise IngestError("file too large (max 1 GB)")
-                        f.write(chunk)
-                if size == 0:
-                    raise IngestError("empty file")
-                file_opts = IngestOptions(**{**opts.__dict__, "pages": opts.pages if ext in PDF_EXT else None})
-                try:
-                    jobs.append(await run_in_threadpool(submit_upload, dst, file_opts))
-                except IngestError as e:
-                    msg = str(e)
-                    if "use --force" in msg:
-                        msg = msg.split(";")[0] + "; open it and use Re-run to change model or prompt"
-                    raise IngestError(msg) from None
+                with stage_upload(staging, name) as dst:
+                    size = 0
+                    with open(dst, "wb") as f:
+                        while chunk := await up.read(1 << 20):
+                            size += len(chunk)
+                            if size > MAX_UPLOAD:
+                                raise IngestError("file too large (max 1 GB)")
+                            f.write(chunk)
+                    if size == 0:
+                        raise IngestError("empty file")
+                    file_opts = IngestOptions(**{**opts.__dict__, "pages": opts.pages if ext in PDF_EXT else None})
+                    try:
+                        jobs.append(await run_in_threadpool(submit_upload, dst, file_opts))
+                    except IngestError as e:
+                        msg = str(e)
+                        if "use --force" in msg:
+                            msg = msg.split(";")[0] + "; open it and use Re-run to change model or prompt"
+                        raise IngestError(msg) from None
             except CentreStopping as e:
                 if not jobs:
                     raise
@@ -1039,8 +1039,6 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
             except Exception as e:  # noqa: BLE001
                 log.exception("Could not ingest upload %r", up.filename)
                 errors.append({"file": up.filename, "error": f"could not read file: {type(e).__name__}: {e}"})
-            finally:
-                shutil.rmtree(stage, ignore_errors=True)
         if not jobs and errors:
             return JSONResponse({"jobs": [], "errors": errors, "error": errors[0]["error"]}, status_code=400)
         return {"jobs": jobs, "errors": errors}

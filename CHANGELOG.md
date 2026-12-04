@@ -15,6 +15,7 @@ All notable changes to this project are recorded here. The format follows
 - Fixed a failed model load leaving the document's run record open, and a failed tokenizer setup leaving the model reported as loaded.
 - `--preload` now loads the model on the GPU worker thread, so it cannot overlap a job.
 - Uploads, re-runs, deletes and export rebuilds of the same document are handled one at a time.
+- Server startup reclaims abandoned upload staging folders while preserving uploads owned by live processes or other hosts.
 - A browser that falls behind on the event stream is reconnected with fresh state instead of silently missing events.
 - A corrupt `document.json` is reported and skipped instead of being ignored or stopping the server from starting.
 - Pinned the built-in 2B and 500M models to the revisions used in the benchmark. Set `DOCLINGOCR_REVISION` to choose another revision.

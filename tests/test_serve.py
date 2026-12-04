@@ -4,12 +4,16 @@ cancelling, model switching, startup reconciliation, upload file name sanitising
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import io
 import json
+import os
+import socket
 import subprocess
 import sys
 import threading
 import time
+import uuid
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -19,7 +23,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from test_ingest import FakeEngine
 
-from doclingocr import serve
+from doclingocr import serve, uploads
 from doclingocr.engine import GenResult, model_alias
 from doclingocr.ingest import IngestOptions, ingest, prepare_document
 from doclingocr.library import Library
@@ -570,14 +574,141 @@ def test_startup_marks_dead_running_documents_interrupted(lib, tmp_path):
         b = _running_doc(lib, tmp_path, "legacy", {"started": "x"})                 # no pid recorded
         c = _running_doc(lib, tmp_path, "other", {"started": "x", "pid": alive.pid})
         d = _running_doc(lib, tmp_path, "remote", {"started": "x", "pid": dead.pid, "host": "elsewhere"})
+        abandoned_upload = _upload_stage(lib, pid=dead.pid)
+        active_upload = _upload_stage(lib, pid=alive.pid)
         app = create_app(lib, engine_factory=Factory(), start_worker=False)
         assert sorted(app.state.interrupted) == sorted([a, b])
         assert lib.get(a)["status"] == "interrupted" and lib.get(a)["run"]["interrupted"]
         assert lib.get(b)["status"] == "interrupted"
         assert lib.get(c)["status"] == "running" and lib.get(d)["status"] == "running"
         assert lib.get(a)["pages"][0]["status"] == "pending"
+        assert not abandoned_upload.exists() and (active_upload / "scan.pdf").is_file()
     finally:
         alive.kill()
+        alive.wait()
+
+
+def _upload_stage(lib, *, pid=None, host=None, data=b"partial"):
+    name = uuid.uuid4().hex
+    if pid is not None:
+        host_key = hashlib.sha256((host or socket.gethostname()).encode()).hexdigest()
+        name = f"{host_key}-{pid}-{name}"
+    stage = lib.root / ".uploads" / name
+    stage.mkdir(parents=True)
+    if data is not None:
+        (stage / "scan.pdf").write_bytes(data)
+    return stage
+
+
+def test_startup_removes_only_abandoned_uploads(lib, monkeypatch, caplog):
+    dead_pid, live_pid = os.getpid() + 1, os.getpid() + 2
+    probed = set()
+
+    def pid_alive(pid):
+        probed.add(pid)
+        return pid == live_pid
+
+    monkeypatch.setattr(uploads, "pid_alive", pid_alive)
+    dead = _upload_stage(lib, pid=dead_pid)
+    empty_dead = _upload_stage(lib, pid=dead_pid, data=None)
+    own = _upload_stage(lib, pid=os.getpid())
+    live = _upload_stage(lib, pid=live_pid)
+    remote = _upload_stage(lib, pid=dead_pid, host=f"other-{socket.gethostname()}")
+    fresh = _upload_stage(lib)
+    old = _upload_stage(lib)
+    receiving = _upload_stage(lib)
+    old_time = time.time() - 3601
+    for stage in (old, receiving):
+        os.utime(stage, (old_time, old_time))
+    os.utime(old / "scan.pdf", (old_time, old_time))
+    unknown = old.with_name("other-data")
+    unknown.mkdir()
+    os.utime(unknown, (old_time, old_time))
+    invalid_pid = _upload_stage(lib, pid=4_294_967_297)
+    os.utime(invalid_pid, (old_time, old_time))
+
+    with caplog.at_level("INFO", logger=uploads.__name__):
+        create_app(lib, start_worker=False)
+
+    assert set((lib.root / ".uploads").iterdir()) == {own, live, remote, fresh, receiving, unknown, invalid_pid}
+    assert not any(stage.exists() for stage in (dead, empty_dead, old))
+    assert probed == {dead_pid, live_pid}
+    assert "Removed 3 abandoned upload staging folders (14 bytes)" in caplog.text
+
+
+def test_startup_continues_after_staging_delete_errors(lib, monkeypatch, caplog):
+    blocked, vanished, removable = [_upload_stage(lib, pid=os.getpid() + 1) for _ in range(3)]
+    monkeypatch.setattr(uploads, "pid_alive", lambda _: False)
+    unlink = Path.unlink
+
+    def unlink_payload(path, *args, **kwargs):
+        if path.parent == blocked:
+            raise PermissionError("file in use")
+        result = unlink(path, *args, **kwargs)
+        if path.parent == vanished:
+            vanished.rmdir()  # a second startup finished deleting it
+        return result
+
+    monkeypatch.setattr(Path, "unlink", unlink_payload)
+    with caplog.at_level("INFO", logger=uploads.__name__):
+        create_app(lib, start_worker=False)
+    assert (blocked / "scan.pdf").read_bytes() == b"partial"
+    assert not vanished.exists() and not removable.exists()
+    assert str(blocked) in caplog.text and "file in use" in caplog.text
+    assert "Removed 1 abandoned upload staging folder (7 bytes)" in caplog.text
+
+
+@pytest.mark.parametrize("linked_root", [False, True])
+def test_startup_leaves_linked_staging_directories_alone(lib, tmp_path, caplog, linked_root):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    root = lib.root / ".uploads"
+    if linked_root:
+        root.parent.mkdir()
+        link = root
+        stage = outside / uuid.uuid4().hex
+        stage.mkdir()
+    else:
+        root.mkdir(parents=True)
+        link = root / uuid.uuid4().hex
+        stage = outside
+    payload = stage / "scan.pdf"
+    payload.write_bytes(b"keep me")
+    old_time = time.time() - 7200
+    for path in (payload, stage):
+        os.utime(path, (old_time, old_time))
+    if os.name == "nt":
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], check=True, capture_output=True)
+    else:
+        link.symlink_to(outside, target_is_directory=True)
+
+    create_app(lib, start_worker=False)
+
+    assert link.is_dir()
+    assert payload.read_bytes() == b"keep me"
+    if linked_root:
+        assert "Could not scan upload staging folder" in caplog.text
+
+
+def test_another_startup_preserves_in_flight_upload(lib, monkeypatch):
+    prepare = serve.prepare_document
+
+    def prepare_after_startup(library, path, *args, **kwargs):
+        # Age both timestamps so the upload can survive only by identifying its owner.
+        host_key = hashlib.sha256(socket.gethostname().encode()).hexdigest()
+        assert path.parent.name.startswith(f"{host_key}-{os.getpid()}-")
+        old_time = time.time() - 7200
+        for entry in (path, path.parent):
+            os.utime(entry, (old_time, old_time))
+        create_app(library, start_worker=False)
+        return prepare(library, path, *args, **kwargs)
+
+    monkeypatch.setattr(serve, "prepare_document", prepare_after_startup)
+    _, client = make_client(lib, Factory())
+    with client:
+        result = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+        assert result.status_code == 200, result.text
+        assert not list((lib.root / ".uploads").iterdir())
 
 
 @pytest.mark.parametrize("metadata", ["{", "[]"])

@@ -375,7 +375,7 @@ class Library:
 
 
 def pid_alive(pid: int) -> bool:
-    """True if a process with this pid exists (no signal is sent)."""
+    """True if a process with this pid may still be alive (no signal is sent)."""
     try:
         pid = int(pid)
     except (TypeError, ValueError):
@@ -384,23 +384,28 @@ def pid_alive(pid: int) -> bool:
         return False
     if os.name == "nt":
         import ctypes
+        from ctypes import wintypes
 
-        k32 = ctypes.windll.kernel32
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+        k32.GetExitCodeProcess.restype = wintypes.BOOL
+        k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+        k32.CloseHandle.restype = wintypes.BOOL
         h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
         if not h:
-            return k32.GetLastError() == 5  # ERROR_ACCESS_DENIED: exists, not ours
+            return ctypes.get_last_error() != 87  # ERROR_INVALID_PARAMETER: no such PID
         try:
-            code = ctypes.c_ulong()
+            code = wintypes.DWORD()
             ok = k32.GetExitCodeProcess(h, ctypes.byref(code))
-            return bool(ok) and code.value == 259  # STILL_ACTIVE
+            return not ok or code.value == 259  # STILL_ACTIVE
         finally:
             k32.CloseHandle(h)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    except PermissionError:
-        return True
     except OSError:
-        return False
+        return True
     return True
