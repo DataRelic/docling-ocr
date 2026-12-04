@@ -263,22 +263,22 @@ def run_document(lib: Library, doc_id: str, engine: Engine, opts: IngestOptions,
     todo = pages_to_run(doc, opts)
     total = len(todo)
     cancelled = False
+    failed = False
+    source = PageSource(lib, doc)
     started = time.perf_counter()
     doc["status"] = "running"
     doc["run"] = {"started": now_iso(), "finished": None, "batch_size": bs, "pages": total, "wall_s": None,
                   "pid": os.getpid(), "host": socket.gethostname()}
     lib.save(doc)
-    emit({"type": "doc_started", "doc_id": doc_id, "pages": todo, "total": total, "batch_size": bs})
-    if todo and not engine.loaded:
-        emit({"type": "model_loading", "doc_id": doc_id, "model_id": engine.model_id})
-        engine.load()
-        emit({"type": "model_loaded", "doc_id": doc_id, "model_id": engine.model_id, "load_s": engine.load_s})
-    if engine.revision:
-        doc["model"]["revision"] = engine.revision
-
-    source = PageSource(lib, doc)
-    done_count = 0
     try:
+        emit({"type": "doc_started", "doc_id": doc_id, "pages": todo, "total": total, "batch_size": bs})
+        if todo and not engine.loaded:
+            emit({"type": "model_loading", "doc_id": doc_id, "model_id": engine.model_id})
+            engine.load()
+            emit({"type": "model_loaded", "doc_id": doc_id, "model_id": engine.model_id, "load_s": engine.load_s})
+        if engine.revision:
+            doc["model"]["revision"] = engine.revision
+
         for k in range(0, total, bs):
             if cancel is not None and cancel.is_set():
                 cancelled = True
@@ -292,7 +292,6 @@ def run_document(lib: Library, doc_id: str, engine: Engine, opts: IngestOptions,
                 except Exception as e:  # noqa: BLE001 - an unreadable page fails alone
                     res = failed_page_result(doc, n, f"render failed: {type(e).__name__}: {e}", None)
                     lib.write_page(doc, n, res)
-                    done_count += 1
                     emit(_finished_event(doc_id, n, res))
             runnable = [n for n in chunk if n in imgs]
             for j, n in enumerate(runnable):
@@ -316,11 +315,17 @@ def run_document(lib: Library, doc_id: str, engine: Engine, opts: IngestOptions,
     except KeyboardInterrupt:
         cancelled = True
         raise
+    except Exception:
+        failed = True
+        raise
     finally:
-        source.close()
-        doc["status"] = final_status(doc["pages"], cancelled=cancelled)
-        doc["run"].update(finished=now_iso(), wall_s=round(time.perf_counter() - started, 2))
-        lib.save(doc)
+        try:
+            source.close()
+        finally:
+            doc["status"] = ("failed" if failed and not doc["stats"]["pages_done"]
+                             else final_status(doc["pages"], cancelled=cancelled))
+            doc["run"].update(finished=now_iso(), wall_s=round(time.perf_counter() - started, 2))
+            lib.save(doc)
     if opts.build_exports and doc["stats"]["pages_done"]:
         from .exports import build_exports
 

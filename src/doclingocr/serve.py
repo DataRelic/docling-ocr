@@ -455,8 +455,7 @@ class IngestCentre:
             job.state = "cancelled" if job.cancel.is_set() else "done"
             job.progress["phase"] = job.state
         except Exception as e:  # noqa: BLE001 - the job fails, the worker keeps going
-            job.state, job.error = "failed", f"{type(e).__name__}: {e}"[:2000]
-            job.progress["phase"] = "failed"
+            log.exception("Job %s failed for %s", job.id, job.doc_id)
             self.engine_loading = False
             try:
                 doc = self.lib.get(job.doc_id)
@@ -465,7 +464,9 @@ class IngestCentre:
                     self.lib.save(doc)
                 job.doc_status = doc["status"]
             except Exception:  # noqa: BLE001
-                pass
+                log.exception("Could not save terminal document state for job %s (%s)", job.id, job.doc_id)
+            job.state, job.error = "failed", f"{type(e).__name__}: {e}"[:2000]
+            job.progress["phase"] = "failed"
 
     def _flush(self, job: Job, force: bool = False) -> None:
         now = time.monotonic()

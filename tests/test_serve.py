@@ -19,6 +19,7 @@ from PIL import Image
 from test_ingest import FakeEngine
 
 from doclingocr.engine import GenResult
+from doclingocr.ingest import IngestOptions, ingest
 from doclingocr.library import Library
 from doclingocr.serve import EventHub, create_app, sanitize_filename
 
@@ -104,6 +105,52 @@ def test_invalid_forced_model_change_preserves_results(lib):
         assert response.status_code == 400
         assert [p.read_bytes() for p in paths] == before
         assert lib.get(doc_id) == doc
+
+
+class BrokenLoadEngine(FakeEngine):
+    def load(self):
+        raise RuntimeError("model load failed")
+
+
+@pytest.mark.parametrize("server", [False, True])
+def test_model_load_failure_finishes_run(lib, tmp_path, caplog, server):
+    if server:
+        _, client = make_client(lib, Factory(BrokenLoadEngine))
+        with client:
+            response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+            [job] = response.json()["jobs"]
+            wait_for(lambda: job_state(client, job["id"]) == "failed")
+        assert any(r.exc_info and str(r.exc_info[1]) == "model load failed" for r in caplog.records)
+    else:
+        path = tmp_path / "scan.png"
+        path.write_bytes(png_bytes())
+        with pytest.raises(RuntimeError, match="model load failed"):
+            ingest(lib, [path], IngestOptions(), engine=BrokenLoadEngine())
+    [doc] = lib.list()
+    assert doc["status"] == "failed"
+    assert doc["run"]["finished"]
+    assert doc["run"]["wall_s"] is not None
+    assert doc["pages"][0]["status"] == "pending"
+
+
+def test_job_logs_failure_to_save_terminal_status(lib, monkeypatch, caplog):
+    def factory(_):
+        raise RuntimeError("engine creation failed")
+
+    save = lib.save
+
+    def fail_terminal_save(doc):
+        if doc["status"] == "failed":
+            raise OSError("disk full")
+        save(doc)
+
+    monkeypatch.setattr(lib, "save", fail_terminal_save)
+    _, client = make_client(lib, factory)
+    with client:
+        response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+        [job] = response.json()["jobs"]
+        wait_for(lambda: job_state(client, job["id"]) == "failed")
+    assert [str(r.exc_info[1]) for r in caplog.records if r.exc_info] == ["engine creation failed", "disk full"]
 
 
 # ---------------------------------------------------------------------------- end to end
