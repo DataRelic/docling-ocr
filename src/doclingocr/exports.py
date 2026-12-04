@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import csv
 import io
+import logging
 import math
 import re
 import shutil
@@ -27,6 +28,8 @@ from PIL import Image
 
 from .doclang import GRID
 from .library import Library, atomic_write_bytes, atomic_write_text, now_iso, page_name, write_json
+
+log = logging.getLogger(__name__)
 
 FORMATS = {"md": "document.md", "html": "document.html", "json": "document.json",
            "doclang": "document.doclang", "tables": "tables", "figures": "figures"}
@@ -189,6 +192,7 @@ def build_exports(lib: Library, doc_id: str) -> dict[str, Any]:
         write_json(tmp / "document.json", merged.export_to_dict())
         merge_info = {"merge": "docling-core DoclingDocument.concatenate", "conversion_failed_pages": failed}
     except Exception as e:  # noqa: BLE001 - fall back to per-page concatenation
+        log.warning("Export merge failed for %s, falling back to per-page concatenation", doc_id, exc_info=True)
         _fallback(tmp, pages)
         merge_info = {"merge": "fallback: per-page concatenation", "merge_error": f"{type(e).__name__}: {e}",
                       "conversion_failed_pages": [p["n"] for p in pages

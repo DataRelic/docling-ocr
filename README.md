@@ -153,7 +153,11 @@ the demo data and writes its reports to `--out` and the corresponding `.json` fi
 | `docling-ocr export DOC` | Rebuild the exports (no GPU); `--format md,html,json,doclang,tables,figures` (default all); `--out DIR` copies them to a folder |
 | `docling-ocr delete DOC` | Delete a document and its files; asks first, `--yes` skips the question |
 | `docling-ocr bench` | Benchmark 2B vs 500M on a fixed page set and write `docs/benchmarks.md` and `.json` |
-| `docling-ocr serve` | Start the web app: `--host` (default `127.0.0.1`), `--port` (default 8642), `--preload` loads the configured model at startup (default `2b`) |
+| `docling-ocr serve` | Start the web app: `--host` (default `127.0.0.1`), `--port` (default 8642), `--preload` loads the configured model at startup (default `2b`), `--log-level` controls terminal logging (default `INFO`) |
+
+Both `docling-ocr serve` and `python -m doclingocr.serve` accept `--log-level DEBUG` to show routine
+asset and polling requests. At `INFO`, the server logs job, model and page progress, failed requests,
+and each event-stream connection to stdout.
 
 `DOC` is a document id, a unique id prefix, or an exact title.
 
@@ -311,8 +315,8 @@ git (see `.gitignore`). Set `DOCLINGOCR_DATA` to use a different directory for `
   and the 500M averaged 52.
 - No authentication; see the note on local access under [Quick start](#quick-start).
 - Tested only on Windows 11 with an RTX 4090. Linux and other GPUs are untested; macOS is not supported.
-- The server's job queue is in memory: jobs still queued when it stops are not resumed automatically (their documents
-  stay `queued`; *Run pending pages* starts them again).
+- The server's job queue is in memory. Graceful shutdown cancels queued jobs. After a forced stop, queued
+  documents may still show `queued`. Use *Run pending pages* to resume them.
 - Formulas are typeset with KaTeX from a CDN and some of the model's LaTeX renders imperfectly.
 - There is no automated UI test suite; the web front end was checked with screenshots only.
 - Tags beyond what appeared in the 12 sample pages (forms, key/value, checkboxes, floating groups) are handled

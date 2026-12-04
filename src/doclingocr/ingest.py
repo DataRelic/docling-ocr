@@ -23,6 +23,7 @@ interrupted pages stay pending, and the document is marked `cancelled`.
 
 from __future__ import annotations
 
+import logging
 import os
 import socket
 import threading
@@ -67,6 +68,7 @@ from .results import deserialize, gen_stats, generation_info, parse_info, parse_
 
 EventCallback = Callable[[dict[str, Any]], None]
 MAX_IMAGE_SIDE = 6000
+log = logging.getLogger(__name__)
 
 
 class IngestError(Exception):
@@ -137,22 +139,24 @@ def prepare_document(lib: Library, path: Path, opts: IngestOptions, *, doc_id: s
         if changed and not opts.force:
             raise IngestError(f"document {doc_id} was processed with {doc['model']['id']} / {doc['prompt']!r}; "
                               f"use --force to redo it with {model_id} / {prompt!r}")
+        requested = parse_page_ranges(opts.pages, page_count) if opts.pages else None
         if changed:
             doc["model"] = {"id": model_id, "alias": model_alias(model_id), "revision": _cached_revision(model_id)}
             doc["prompt"] = prompt
             for p in doc["pages"]:  # results from another model/prompt must not be mixed in
                 lib.reset_page(doc, p["n"])
-        if opts.pages:
-            lib.set_pages(doc, parse_page_ranges(opts.pages, page_count))
+        if requested is not None:
+            lib.set_pages(doc, requested)
         if title:
             doc["title"] = title
         doc["record_timeline"] = bool(opts.record_timeline or doc.get("record_timeline"))
     else:
-        doc = lib.create(path, doc_id=doc_id, title=title, pages=parse_page_ranges(opts.pages, page_count),
+        requested = parse_page_ranges(opts.pages, page_count)
+        doc = lib.create(path, doc_id=doc_id, title=title, pages=requested,
                          page_count=page_count, kind=kind, sha256=sha,
                          model={"id": model_id, "alias": model_alias(model_id), "revision": _cached_revision(model_id)},
                          prompt=prompt, record_timeline=opts.record_timeline, origin=origin)
-    selected = set(parse_page_ranges(opts.pages, page_count)) if opts.pages else {p["n"] for p in doc["pages"]}
+    selected = set(requested) if requested is not None else {p["n"] for p in doc["pages"]}
     for p in doc["pages"]:
         if p["n"] in selected and (opts.force or (opts.retry_failed and p["status"] == "failed")):
             lib.reset_page(doc, p["n"])
@@ -226,6 +230,7 @@ def build_page_result(doc: dict[str, Any], n: int, gen: GenResult, image: dict[s
         md, html = ddoc.export_to_markdown(), ddoc.export_to_html()
         conv.update(ok=True, repaired=repaired)
     except Exception as e:  # noqa: BLE001 - conversion failures are recorded, never fatal
+        log.debug("Conversion failed for %s page %d", doc["id"], n, exc_info=True)
         conv["error"] = f"{type(e).__name__}: {e}"[:2000]
     result = {
         "schema_version": SCHEMA_VERSION, "doc_id": doc["id"], "page": n,
@@ -261,22 +266,22 @@ def run_document(lib: Library, doc_id: str, engine: Engine, opts: IngestOptions,
     todo = pages_to_run(doc, opts)
     total = len(todo)
     cancelled = False
+    failed = False
+    source = PageSource(lib, doc)
     started = time.perf_counter()
     doc["status"] = "running"
     doc["run"] = {"started": now_iso(), "finished": None, "batch_size": bs, "pages": total, "wall_s": None,
                   "pid": os.getpid(), "host": socket.gethostname()}
     lib.save(doc)
-    emit({"type": "doc_started", "doc_id": doc_id, "pages": todo, "total": total, "batch_size": bs})
-    if todo and not engine.loaded:
-        emit({"type": "model_loading", "doc_id": doc_id, "model_id": engine.model_id})
-        engine.load()
-        emit({"type": "model_loaded", "doc_id": doc_id, "model_id": engine.model_id, "load_s": engine.load_s})
-    if engine.revision:
-        doc["model"]["revision"] = engine.revision
-
-    source = PageSource(lib, doc)
-    done_count = 0
     try:
+        emit({"type": "doc_started", "doc_id": doc_id, "pages": todo, "total": total, "batch_size": bs})
+        if todo and not engine.loaded:
+            emit({"type": "model_loading", "doc_id": doc_id, "model_id": engine.model_id})
+            engine.load()
+            emit({"type": "model_loaded", "doc_id": doc_id, "model_id": engine.model_id, "load_s": engine.load_s})
+        if engine.revision:
+            doc["model"]["revision"] = engine.revision
+
         for k in range(0, total, bs):
             if cancel is not None and cancel.is_set():
                 cancelled = True
@@ -288,9 +293,9 @@ def run_document(lib: Library, doc_id: str, engine: Engine, opts: IngestOptions,
                     imgs[n] = source.image(n)
                     infos[n] = _image_info(lib, doc, n, imgs[n])
                 except Exception as e:  # noqa: BLE001 - an unreadable page fails alone
+                    log.warning("Rendering failed for %s page %d", doc_id, n, exc_info=True)
                     res = failed_page_result(doc, n, f"render failed: {type(e).__name__}: {e}", None)
                     lib.write_page(doc, n, res)
-                    done_count += 1
                     emit(_finished_event(doc_id, n, res))
             runnable = [n for n in chunk if n in imgs]
             for j, n in enumerate(runnable):
@@ -314,11 +319,17 @@ def run_document(lib: Library, doc_id: str, engine: Engine, opts: IngestOptions,
     except KeyboardInterrupt:
         cancelled = True
         raise
+    except Exception:
+        failed = True
+        raise
     finally:
-        source.close()
-        doc["status"] = final_status(doc["pages"], cancelled=cancelled)
-        doc["run"].update(finished=now_iso(), wall_s=round(time.perf_counter() - started, 2))
-        lib.save(doc)
+        try:
+            source.close()
+        finally:
+            doc["status"] = ("failed" if failed and not doc["stats"]["pages_done"]
+                             else final_status(doc["pages"], cancelled=cancelled))
+            doc["run"].update(finished=now_iso(), wall_s=round(time.perf_counter() - started, 2))
+            lib.save(doc)
     if opts.build_exports and doc["stats"]["pages_done"]:
         from .exports import build_exports
 
@@ -327,6 +338,7 @@ def run_document(lib: Library, doc_id: str, engine: Engine, opts: IngestOptions,
             doc = lib.get(doc_id)
             emit({"type": "exports_built", "doc_id": doc_id, "files": info["files"], "merge": info["merge"]})
         except Exception as e:  # noqa: BLE001 - exports can be rebuilt later with `export`
+            log.warning("Automatic export failed for %s", doc_id, exc_info=True)
             doc = lib.get(doc_id)
             doc["exports"] = {"error": f"{type(e).__name__}: {e}"}
             lib.save(doc)
@@ -360,6 +372,7 @@ def _generate(engine: Engine, doc: dict[str, Any], pages: list[int], imgs: dict[
         except KeyboardInterrupt:
             raise
         except Exception:  # noqa: BLE001 - e.g. out of memory: fall back to one page at a time
+            log.warning("Batch generation failed for %s pages %s, retrying individually", doc_id, pages, exc_info=True)
             _free_cuda()
     for n in pages:
         if cancel is not None and cancel.is_set():
@@ -376,6 +389,7 @@ def _generate(engine: Engine, doc: dict[str, Any], pages: list[int], imgs: dict[
         except KeyboardInterrupt:
             raise
         except Exception as e:  # noqa: BLE001 - the page fails, the run continues
+            log.warning("Generation failed for %s page %d", doc_id, n, exc_info=True)
             out[n] = f"{type(e).__name__}: {e}\n{traceback.format_exc(limit=3)}"
             _free_cuda()
     return out
@@ -387,7 +401,7 @@ def _free_cuda() -> None:
 
         torch.cuda.empty_cache()
     except Exception:  # noqa: BLE001
-        pass
+        log.debug("Could not clear the CUDA cache after a generation failure", exc_info=True)
 
 
 # ---------------------------------------------------------------------------- top level

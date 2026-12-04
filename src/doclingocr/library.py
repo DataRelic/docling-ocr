@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -26,6 +27,8 @@ import time
 from collections import Counter
 from pathlib import Path
 from typing import Any, Iterable
+
+log = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 1
 PAGE_DPI = 144
@@ -239,8 +242,10 @@ class Library:
         for i in self.ids():
             try:
                 docs.append(self.get(i))
-            except Exception:  # noqa: BLE001 - a broken folder must not hide the others
+            except (KeyError, FileNotFoundError):  # deleted since ids() listed it
                 continue
+            except Exception:  # noqa: BLE001 - a broken folder must not hide the others
+                log.warning("Could not read document %s in %s", i, self.root, exc_info=True)
         docs.sort(key=lambda d: d.get("created", ""))
         return docs
 
@@ -248,7 +253,10 @@ class Library:
         p = self.doc_json(doc_id)
         if not p.is_file():
             raise KeyError(doc_id)
-        return read_json(p)
+        doc = read_json(p)
+        if not isinstance(doc, dict):
+            raise ValueError(f"expected a JSON object in {p}")
+        return doc
 
     def resolve(self, ref: str) -> str:
         """Exact id, else a unique id prefix, else a unique (case-insensitive) title match."""

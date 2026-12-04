@@ -18,6 +18,15 @@ between versions. There is no authentication; the server binds to 127.0.0.1 by d
 | `GET /api/documents/{id}/exports/{path}` | one export file (`?download=1` for an attachment) |
 | `GET /api/documents/{id}/exports.zip` | all exports (`?formats=md,tables,...`) |
 
-Jobs run one at a time on one GPU worker thread. The job queue is kept in memory: jobs still queued when the
-server stops are not resumed automatically (their documents stay `queued`; "Run pending pages" starts them
-again). The file layout behind these endpoints is described in [library-format.md](library-format.md).
+Jobs run one at a time on one GPU worker thread. Requests that change one document (upload of the same file,
+re-run, delete, rebuild exports) are handled one at a time per document. The job queue is kept in memory. On a
+normal stop (Ctrl+C) the running job is cancelled at its next token and every queued job is cancelled; their
+documents are saved as `cancelled` and "Run pending pages" starts them again. If the process is killed instead,
+a running document is marked `interrupted` at the next start and a queued one stays `queued`.
+
+While the server is stopping, `POST /api/ingest`, `POST /api/documents/{id}/run` and `GET /api/events` answer
+`503`, and so does `DELETE /api/documents/{id}` for a document whose queued job the shutdown is cancelling. A
+client that reads `/api/events` too slowly has its stream closed; when it reconnects, `hello` carries the current
+status and jobs.
+
+The file layout behind these endpoints is described in [library-format.md](library-format.md).

@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,9 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from test_ingest import FakeEngine
 
-from doclingocr.engine import GenResult
+from doclingocr import serve
+from doclingocr.engine import GenResult, model_alias
+from doclingocr.ingest import IngestOptions, ingest, prepare_document
 from doclingocr.library import Library
 from doclingocr.serve import EventHub, create_app, sanitize_filename
 
@@ -86,6 +89,291 @@ def lib(tmp_path: Path) -> Library:
 def make_client(lib, factory):
     app = create_app(lib, engine_factory=factory)
     return app, TestClient(app)
+
+
+def test_invalid_forced_model_change_preserves_results(lib):
+    _, client = make_client(lib, Factory())
+    with client:
+        result = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")},
+                             data={"model": "2b", "record_timeline": "true"})
+        [job] = result.json()["jobs"]
+        wait_for(lambda: job_state(client, job["id"]) == "done")
+        doc_id = job["doc_id"]
+        paths = [lib.page_json(doc_id, 1), lib.page_trace(doc_id, 1)]
+        before = [p.read_bytes() for p in paths]
+        doc = lib.get(doc_id)
+        response = client.post(f"/api/documents/{doc_id}/run",
+                               json={"model": "500m", "force": True, "pages": "2"})
+        assert response.status_code == 400
+        assert [p.read_bytes() for p in paths] == before
+        assert lib.get(doc_id) == doc
+
+
+class BrokenLoadEngine(FakeEngine):
+    def load(self):
+        raise RuntimeError("model load failed")
+
+
+@pytest.mark.parametrize("server", [False, True])
+def test_model_load_failure_finishes_run(lib, tmp_path, caplog, server):
+    if server:
+        _, client = make_client(lib, Factory(BrokenLoadEngine))
+        with client:
+            response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+            [job] = response.json()["jobs"]
+            wait_for(lambda: job_state(client, job["id"]) == "failed")
+        assert any(r.exc_info and str(r.exc_info[1]) == "model load failed" for r in caplog.records)
+    else:
+        path = tmp_path / "scan.png"
+        path.write_bytes(png_bytes())
+        with pytest.raises(RuntimeError, match="model load failed"):
+            ingest(lib, [path], IngestOptions(), engine=BrokenLoadEngine())
+    [doc] = lib.list()
+    assert doc["status"] == "failed"
+    assert doc["run"]["finished"]
+    assert doc["run"]["wall_s"] is not None
+    assert doc["pages"][0]["status"] == "pending"
+
+
+def test_job_logs_failure_to_save_terminal_status(lib, monkeypatch, caplog):
+    def factory(_):
+        raise RuntimeError("engine creation failed")
+
+    save = lib.save
+
+    def fail_terminal_save(doc):
+        if doc["status"] == "failed":
+            raise OSError("disk full")
+        save(doc)
+
+    monkeypatch.setattr(lib, "save", fail_terminal_save)
+    _, client = make_client(lib, factory)
+    with client:
+        response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+        [job] = response.json()["jobs"]
+        wait_for(lambda: job_state(client, job["id"]) == "failed")
+    assert [str(r.exc_info[1]) for r in caplog.records if r.exc_info] == ["engine creation failed", "disk full"]
+
+
+def test_terminal_save_retry_closes_persisted_run(lib, monkeypatch):
+    save = lib.save
+    failed_once = False
+
+    def fail_once(doc):
+        nonlocal failed_once
+        if doc["status"] == "failed" and not failed_once:
+            failed_once = True
+            raise OSError("temporary terminal save failure")
+        save(doc)
+
+    monkeypatch.setattr(lib, "save", fail_once)
+    _, client = make_client(lib, Factory(BrokenLoadEngine))
+    with client:
+        response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+        [job] = response.json()["jobs"]
+        wait_for(lambda: job_state(client, job["id"]) == "failed")
+    doc = lib.get(job["doc_id"])
+    assert failed_once and doc["status"] == "failed"
+    assert doc["run"]["finished"] and doc["run"]["wall_s"] is not None
+
+
+def test_stop_cancels_running_and_queued_jobs_and_rejects_uploads(lib):
+    SlowEngine.release.clear()
+    app, client = make_client(lib, Factory(SlowEngine))
+    centre = app.state.centre
+    with client:
+        def upload(name):
+            return client.post("/api/ingest", files={"files": (name, png_bytes(), "image/png")})
+
+        [first] = upload("first.png").json()["jobs"]
+        wait_for(lambda: job_state(client, first["id"]) == "running")
+        [second] = upload("second.png").json()["jobs"]
+        assert second["state"] == "queued"
+        centre.stop()
+        assert job_state(client, second["id"]) == "cancelled"
+        assert lib.get(second["doc_id"])["status"] == "cancelled"
+        assert upload("rejected.png").status_code == 503
+        assert len(lib.list()) == 2
+    assert job_state(client, first["id"]) == "cancelled"
+    assert lib.get(first["doc_id"])["status"] == "cancelled"
+
+
+def test_preload_and_model_switch_share_the_gpu_worker(lib):
+    loading = threading.Event()
+    release = threading.Event()
+    operations = []
+
+    class BlockingLoad(FakeEngine):
+        def load(self):
+            operations.append(("load", model_alias(self.model_id), threading.get_ident()))
+            if model_alias(self.model_id) == "2b":
+                loading.set()
+                assert release.wait(10)
+            super().load()
+
+        def unload(self):
+            operations.append(("unload", model_alias(self.model_id), threading.get_ident()))
+
+    app, client = make_client(lib, BlockingLoad)
+    centre = app.state.centre
+    with client:
+        centre.preload("2b")
+        try:
+            assert loading.wait(5)
+            assert centre.model_status()["loading"]
+            response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")},
+                                   data={"model": "500m"})
+            [job] = response.json()["jobs"]
+            assert job["state"] == "queued"
+        finally:
+            release.set()
+        wait_for(lambda: job_state(client, job["id"]) == "done")
+        assert [(action, alias) for action, alias, _ in operations] == [
+            ("load", "2b"), ("unload", "2b"), ("load", "500m"),
+        ]
+        assert len({ident for _, _, ident in operations}) == 1
+        assert not centre.model_status()["loading"]
+
+
+def test_failed_preload_leaves_worker_available(lib, caplog):
+    class FailFirstLoad(FakeEngine):
+        def load(self):
+            if not getattr(self, "attempted", False):
+                self.attempted = True
+                raise RuntimeError("preload failed")
+            super().load()
+
+    app, client = make_client(lib, Factory(FailFirstLoad))
+    centre = app.state.centre
+    with client:
+        centre.preload("2b")
+        wait_for(lambda: any(r.exc_info and str(r.exc_info[1]) == "preload failed" for r in caplog.records))
+        wait_for(lambda: not centre.model_status()["loading"])
+        response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")},
+                               data={"model": "2b"})
+        [job] = response.json()["jobs"]
+        wait_for(lambda: job_state(client, job["id"]) == "done")
+
+
+@pytest.mark.parametrize("upload", [False, True])
+def test_same_document_submissions_are_serialized(lib, monkeypatch, upload):
+    app = create_app(lib, engine_factory=Factory(), start_worker=False)
+    client = TestClient(app)
+
+    def post():
+        return client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+
+    with client, ThreadPoolExecutor(2) as pool:
+        if not upload:
+            [original] = post().json()["jobs"]
+            client.post(f"/api/jobs/{original['id']}/cancel").raise_for_status()
+
+        entered = threading.Event()
+        concurrent_prepare = threading.Event()
+        release = threading.Event()
+        prepare = serve.prepare_document
+
+        def blocked_prepare(*args, **kwargs):
+            if entered.is_set():
+                concurrent_prepare.set()
+            else:
+                entered.set()
+                assert release.wait(10)
+            return prepare(*args, **kwargs)
+
+        monkeypatch.setattr(serve, "prepare_document", blocked_prepare)
+
+        def submit():
+            return post() if upload else client.post(f"/api/documents/{original['doc_id']}/run", json={})
+
+        first = pool.submit(submit)
+        assert entered.wait(5)
+        second = pool.submit(submit)
+        try:
+            assert not concurrent_prepare.wait(0.3)
+        finally:
+            release.set()
+        assert first.result().status_code == 200
+        assert second.result().status_code == (400 if upload else 409)
+        assert sum(j["state"] == "queued" for j in app.state.centre.jobs_public()) == 1
+
+
+@pytest.mark.parametrize("alias", [False, pytest.param(True, marks=pytest.mark.skipif(
+    sys.platform != "win32", reason="Win32 also resolves the directory with a trailing dot"))])
+def test_delete_cancels_queued_job_before_worker_can_claim_it(lib, monkeypatch, alias):
+    app = create_app(lib, engine_factory=Factory(), start_worker=False)
+    centre = app.state.centre
+    worker_claimed = threading.Event()
+    publish = centre.publish
+
+    def observe(ev):
+        if ev["type"] == "job_started":
+            worker_claimed.set()
+        publish(ev)
+
+    monkeypatch.setattr(centre, "publish", observe)
+    remove = centre._cancel_reserved_job
+
+    def start_worker_then_cancel(job_id):
+        centre.start()
+        worker_claimed.wait(0.3)
+        return remove(job_id)
+
+    monkeypatch.setattr(centre, "_cancel_reserved_job", start_worker_then_cancel)
+    with TestClient(app) as client:
+        response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+        [job] = response.json()["jobs"]
+        doc_id = job["doc_id"] + "." if alias else job["doc_id"]
+        assert client.delete(f"/api/documents/{doc_id}").status_code == 200
+        assert not worker_claimed.is_set()
+        assert job_state(client, job["id"]) == "cancelled"
+
+
+def test_export_rebuilds_for_same_document_are_serialized(lib, monkeypatch):
+    _, client = make_client(lib, Factory())
+    entered = threading.Event()
+    concurrent_rebuild = threading.Event()
+    release = threading.Event()
+    build = serve.build_exports
+
+    def blocked_rebuild(*args):
+        if entered.is_set():
+            concurrent_rebuild.set()
+        else:
+            entered.set()
+            assert release.wait(10)
+        return build(*args)
+
+    monkeypatch.setattr(serve, "build_exports", blocked_rebuild)
+    with client, ThreadPoolExecutor(2) as pool:
+        response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+        [job] = response.json()["jobs"]
+        wait_for(lambda: job_state(client, job["id"]) == "done")
+        url = f"/api/documents/{job['doc_id']}/exports"
+        first = pool.submit(client.post, url)
+        assert entered.wait(5)
+        second = pool.submit(client.post, url)
+        try:
+            assert not concurrent_rebuild.wait(0.3)
+        finally:
+            release.set()
+        assert first.result().status_code == second.result().status_code == 200
+
+
+def test_model_switch_warns_when_unload_fails(lib, caplog):
+    class BrokenUnload(FakeEngine):
+        def unload(self):
+            raise RuntimeError("unload failed")
+
+    _, client = make_client(lib, BrokenUnload)
+    with client:
+        for model in ("2b", "500m"):
+            response = client.post("/api/ingest", files={"files": (f"{model}.png", png_bytes(), "image/png")},
+                                   data={"model": model})
+            [job] = response.json()["jobs"]
+            wait_for(lambda: job_state(client, job["id"]) == "done")
+    assert any(r.levelname == "WARNING" and r.exc_info and str(r.exc_info[1]) == "unload failed"
+               for r in caplog.records)
 
 
 # ---------------------------------------------------------------------------- end to end
@@ -274,6 +562,17 @@ def test_startup_marks_dead_running_documents_interrupted(lib, tmp_path):
         alive.kill()
 
 
+@pytest.mark.parametrize("metadata", ["{", "[]"])
+def test_library_reports_corrupt_metadata_and_keeps_other_docs(lib, tmp_path, caplog, metadata):
+    valid = _running_doc(lib, tmp_path, "valid", {"started": "x"})
+    path = lib.doc_json("broken")
+    path.parent.mkdir()
+    path.write_text(metadata, encoding="utf-8")
+    app = create_app(lib, start_worker=False)
+    assert app.state.interrupted == [valid]
+    assert any("broken" in r.message and r.exc_info for r in caplog.records)
+
+
 # ---------------------------------------------------------------------------- helpers
 @pytest.mark.parametrize("raw,expected", [
     ("report.pdf", "report.pdf"),
@@ -312,6 +611,59 @@ def test_event_hub_fans_out_across_threads():
         t.join()
 
     asyncio.run(main())
+
+
+def test_sse_overflow_closes_stream_and_reconnect_gets_fresh_jobs(lib):
+    from starlette.requests import Request
+
+    app = create_app(lib, start_worker=False)
+    centre = app.state.centre
+    endpoint = next(route.endpoint for route in app.routes if route.path == "/api/events")
+    request = Request({"type": "http", "headers": []})
+
+    async def exercise():
+        first = (await endpoint(request)).body_iterator
+        assert '"jobs":[]' in await anext(first)
+        for _ in range(10_001):
+            centre.publish({"type": "progress"})
+        job = centre.enqueue({"id": "scan", "model": {"id": "2b"}, "prompt": "<doclang>"}, IngestOptions(), "ingest")
+        with pytest.raises(StopAsyncIteration):
+            await anext(first)
+
+        second = (await endpoint(request)).body_iterator
+        try:
+            hello = json.loads((await anext(second)).split("data: ", 1)[1])
+            assert hello["type"] == "hello"
+            assert [(j["id"], j["state"]) for j in hello["jobs"]] == [(job.id, "queued")]
+        finally:
+            await second.aclose()
+
+    asyncio.run(exercise())
+
+
+def test_enqueue_publishes_queued_before_worker_starts(lib, tmp_path, monkeypatch):
+    app, client = make_client(lib, Factory())
+    centre = app.state.centre
+    started = threading.Event()
+    events = []
+    publish = centre.publish
+
+    def observe(event):
+        if event["type"] == "job_queued":
+            started.wait(0.3)
+        events.append(event["type"])
+        if event["type"] == "job_started":
+            started.set()
+        publish(event)
+
+    monkeypatch.setattr(centre, "publish", observe)
+    src = tmp_path / "scan.png"
+    src.write_bytes(png_bytes())
+    opts = IngestOptions()
+    with client:
+        job = centre.enqueue(prepare_document(lib, src, opts), opts, "ingest")
+        wait_for(lambda: job_state(client, job.id) == "done")
+        assert events.index("job_queued") < events.index("job_started")
 
 
 def test_pseudo_token_view_matches_stored_elements():
