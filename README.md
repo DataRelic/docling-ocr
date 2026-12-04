@@ -130,12 +130,7 @@ the whole document with the other model.
 A page processed with the replay timeline recorded gets a **Replay** tab: play and pause with Space, step
 between elements with the arrow keys. Pages without a recording do not show the tab.
 
-<!-- REPLAY VIDEO: drag replay-en.mp4 (or replay-zh.mp4) onto the empty line below in GitHub's web editor -->
-
-
 https://github.com/user-attachments/assets/f85c1561-b183-4d2d-bc80-4eeeb3f88ce3
-
-
 
 The same page in the dark theme (the app follows the system setting):
 
