@@ -25,6 +25,7 @@ import socket
 import threading
 import time
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -61,6 +62,16 @@ def sha256_file(p: Path) -> str:
     return h.hexdigest()
 
 
+def _retry_permission_error[T](operation: Callable[[], T]) -> T:
+    """Allow up to 20 attempts for Windows sharing conflicts during file replacement."""
+    for _ in range(19):
+        try:
+            return operation()
+        except PermissionError:
+            time.sleep(0.05)
+    return operation()
+
+
 def atomic_write_bytes(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + f".{os.getpid()}.{threading.get_ident()}.tmp")
@@ -68,15 +79,11 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
         f.write(data)
         f.flush()
         os.fsync(f.fileno())
-    for attempt in range(20):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:  # Windows: a reader (e.g. the web server) has the file open right now
-            if attempt == 19:
-                tmp.unlink(missing_ok=True)
-                raise
-            time.sleep(0.05)
+    try:
+        _retry_permission_error(lambda: os.replace(tmp, path))
+    except PermissionError:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def atomic_write_text(path: Path, text: str) -> None:
@@ -89,7 +96,7 @@ def write_json(path: Path, obj: Any, indent: int | None = None) -> None:
 
 
 def read_json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(_retry_permission_error(lambda: path.read_text(encoding="utf-8")))
 
 
 def slugify(name: str, max_len: int = 40) -> str:
