@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import itertools
 import json
 import logging
 import os
@@ -160,10 +161,19 @@ class CentreStopping(RuntimeError):
 
 
 class LivePage:
-    """Tokens of the page being generated (batch size 1), parsed incrementally for the live view."""
+    """Tokens of the page being generated one page at a time, parsed incrementally for the live view.
 
-    def __init__(self, page: int):
+    `attempt` identifies one generation of the page: when a page is generated again in the same job
+    (the page-by-page retry of a failed batch), the client sees a new attempt and starts over instead
+    of appending the new tokens to the old ones. `batch` is true for a row of a batch (several pages
+    generated together), false for a page generated on its own."""
+
+    _attempts = itertools.count(1)
+
+    def __init__(self, page: int, batch: bool = False):
         self.page = page
+        self.batch = batch
+        self.attempt = next(LivePage._attempts)
         self.parser = DocLangParser()
         self.text: list[str] = []
         self.special: list[bool] = []
@@ -185,17 +195,17 @@ class LivePage:
             if n == self.sent and not elements:
                 return None
             s = self.sent
-            out = {"page": self.page, "start": s, "text": self.text[s:n], "special": self.special[s:n],
-                   "ms": self.ms[s:n], "kind": self.parser.kinds[s:n], "el": self.parser.token_el[s:n],
+            out = {"page": self.page, "attempt": self.attempt, "batch": self.batch, "start": s, "text": self.text[s:n],
+                   "special": self.special[s:n], "ms": self.ms[s:n], "kind": self.parser.kinds[s:n], "el": self.parser.token_el[s:n],
                    "elements": elements}
             self.sent = n
             return out
 
     def snapshot(self) -> dict[str, Any]:
         with self.lock:
-            return {"page": self.page, "tokens": {"text": list(self.text), "special": list(self.special),
-                                                  "ms": list(self.ms), "kind": list(self.parser.kinds),
-                                                  "el": list(self.parser.token_el)},
+            return {"page": self.page, "attempt": self.attempt, "batch": self.batch,
+                    "tokens": {"text": list(self.text), "special": list(self.special), "ms": list(self.ms),
+                               "kind": list(self.parser.kinds), "el": list(self.parser.token_el)},
                     "elements": self.parser.elements_json()}
 
 
@@ -215,7 +225,8 @@ class Job:
         self.error: str | None = None
         self.doc_status: str | None = None
         self.cancel = threading.Event()
-        self.live: LivePage | None = None
+        self.lives: dict[int, LivePage] = {}     # pages being generated, with their tokens so far
+        self._live_single: int | None = None     # the latest of them generated on its own
         self.progress: dict[str, Any] = {"phase": "queued", "total": None, "done": 0, "failed": 0,
                                          "current": [], "tokens": 0, "tok_s": None, "eta_s": None,
                                          "batch_size": 1 if opts.record_timeline else opts.batch_size}
@@ -233,7 +244,25 @@ class Job:
                 "pages": self.opts.pages, "force": self.opts.force, "retry_failed": self.opts.retry_failed,
                 "created": self.created, "started": self.started, "finished": self.finished,
                 "error": self.error, "doc_status": self.doc_status, "progress": dict(self.progress),
-                "live_page": self.live.page if self.live else None}
+                "live_page": self.live.page if self.live else None, "live_pages": sorted(self.lives)}
+
+    @property
+    def live(self) -> LivePage | None:
+        """The live page to show by default: the page generated on its own, else the batch's first page."""
+        lives = dict(self.lives)
+        if self._live_single in lives:
+            return lives[self._live_single]
+        return lives[min(lives)] if lives else None
+
+    @live.setter
+    def live(self, value: LivePage | None) -> None:
+        if value is None:
+            self.lives = {}
+            self._live_single = None
+        else:
+            self.lives[value.page] = value
+            if not value.batch:
+                self._live_single = value.page
 
     # progress maths
     def total_tokens(self) -> int:
@@ -565,8 +594,7 @@ class IngestCentre:
             return
         job._last_flush = now
         job.update_rates()
-        live = job.live
-        if live is not None:
+        for live in list(job.lives.values()):     # every page with new tokens, on the same cadence
             batch = live.take()
             if batch:
                 self.publish({"type": "page_tokens", "doc_id": job.doc_id, "job_id": job.id, **batch})
@@ -578,8 +606,16 @@ class IngestCentre:
         if t == "tokens":
             for k, v in e["counts"].items():
                 job._counts[int(k)] = v
-            if "text" in e and job.live is not None and job.live.page == e["page"]:
-                job.live.feed(e["text"], e["special"], e.get("ms"))
+            if "text" in e:
+                # Token text: one page generated on its own (batch size 1, a one-page chunk, the
+                # page-by-page retry of a failed batch), or one row of a batch ("batch" set). Token 0
+                # of a page that already has tokens starts a new attempt, so a retried page never
+                # continues an earlier attempt's tokens.
+                live = job.lives.get(e["page"])
+                if live is None or (e["i"] == 0 and live.text):
+                    live = LivePage(e["page"], batch=bool(e.get("batch")))
+                    job.live = live
+                live.feed(e["text"], e["special"], e.get("ms"))
             self._flush(job)
             return
         e = {**e, "job_id": job.id}
@@ -602,10 +638,11 @@ class IngestCentre:
             if p["batch_size"] == 1:
                 job.live = LivePage(e["page"])
         elif t == "page_finished":
-            log.info("Job %s page %d finished: status=%s tokens=%s seconds=%s", job.id, e["page"], e["status"], e["num_tokens"], e["seconds"])
-            if job.live is not None and job.live.page == e["page"]:
+            log.info("Job %s page %d finished: status=%s tokens=%s seconds=%s", job.id, e["page"], e["status"],
+                     e.get("num_tokens"), e.get("seconds"))
+            if e["page"] in job.lives:
                 self._flush(job, force=True)
-                job.live = None
+                job.lives.pop(e["page"], None)
             p["current"] = [n for n in p["current"] if n != e["page"]]
             job._counts.pop(e["page"], None)
             job._finished_tokens += e.get("num_tokens") or 0
@@ -614,6 +651,8 @@ class IngestCentre:
                 p["failed"] += 1
             if p["total"] and p["done"] >= p["total"]:
                 p["phase"] = "exporting"
+        elif t == "doc_finished":
+            job.live = None      # pages a cancel interrupted
         if job.cancel.is_set():     # keep showing it; the run stops at the next token
             p["phase"] = "cancelling"
         self.publish(e)
@@ -845,13 +884,19 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
         return FileResponse(dst, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/documents/{doc_id}/live")
-    def api_live(doc_id: str) -> dict[str, Any]:
+    def api_live(doc_id: str, page: int | None = None) -> dict[str, Any]:
+        """Tokens so far of `page` if it is being generated, else of the default live page; `page` in
+        the answer says which page it is (null: none). `live_pages` lists every page in flight."""
         get_doc(doc_id)
         job = centre.active_job(doc_id)
-        live = job.live if job else None
+        if job is None:
+            return {"job_id": None, "page": None, "live_pages": []}
+        live = job.lives.get(page) if page is not None else None
+        live = live or job.live
+        pages = sorted(job.lives)
         if live is None:
-            return {"job_id": job.id if job else None, "page": None}
-        return {"job_id": job.id, **live.snapshot()}
+            return {"job_id": job.id, "page": None, "live_pages": pages}
+        return {"job_id": job.id, "live_pages": pages, **live.snapshot()}
 
     # ------------------------------------------------------------------ exports
     def exports_root(doc_id: str) -> Path:

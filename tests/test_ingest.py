@@ -66,11 +66,16 @@ class FakeEngine:
                 on_token(i, t)
         return gen
 
-    def generate_batch(self, images, prompt, max_new_tokens=16384, stop_event=None, on_progress=None):
+    def generate_batch(self, images, prompt, max_new_tokens=16384, stop_event=None, on_progress=None,
+                       on_row_token=None):
         self.batches.append(len(images))
         out = [self._one(stop_event) for _ in images]
         for g in out:
             g.batch_size = len(images)
+        if on_row_token:
+            for row, g in enumerate(out):
+                for i, t in enumerate(g.tokens[:3]):
+                    on_row_token(row, i, t)
         if on_progress:
             on_progress([len(g.tokens) for g in out])
         return out
@@ -183,8 +188,12 @@ def test_truncated_page_is_flagged(lib, pdf):
 
 def test_batches_and_timeline(lib, pdf):
     eng = FakeEngine()
-    [doc] = ingest(lib, [pdf], IngestOptions(batch_size=3), engine=eng)
+    events: list[dict] = []
+    [doc] = ingest(lib, [pdf], IngestOptions(batch_size=3), engine=eng, on_event=events.append)
     assert eng.batches == [3] and doc["status"] == "done"            # 3 + 1 (single page goes through generate)
+    # every token of a batch row is reported with its text, marked as a batch row
+    rows = [e for e in events if e["type"] == "tokens" and e.get("batch")]
+    assert sorted({e["page"] for e in rows}) == [1, 2, 3] and all("text" in e for e in rows)
     assert lib.read_page(doc["id"], 1)["generation"]["batch_size"] == 3
     eng = FakeEngine()
     [doc] = ingest(lib, [pdf], IngestOptions(force=True, batch_size=3, record_timeline=True), engine=eng)
