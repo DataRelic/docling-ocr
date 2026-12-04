@@ -5,6 +5,9 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+- Live view at batch sizes above 1: every page of a batch streams its tokens, and any of them can be watched from the page rail. A single leftover page and the page-by-page retry after a failed batch are live too.
+- The live view shows the DocLang tokens under the rendered output, like the Replay tab.
+- Fixed the Document screen showing a stale page after Cancel, after a reconnect, or when a re-run is queued, and losing the live caret when a run starts on the Replay tab.
 - Pinned the built-in 2B and 500M models to the revisions used in the benchmark. Set `DOCLINGOCR_REVISION` to choose another revision.
 - Documented the measured effect of batch size on output and source-text fidelity.
 - Renamed `DOCLING_OCR_HOME` to `DOCLINGOCR_HOME`; `DOCLINGOCR_MODEL` now sets the default model for the CLI, API and web app; the sample fetcher honours `DOCLINGOCR_DATA`.
