@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import itertools
 import json
 import re
 import shutil
@@ -135,10 +136,17 @@ def _put(q: asyncio.Queue, ev: dict[str, Any]) -> None:
 
 # ---------------------------------------------------------------------------- jobs
 class LivePage:
-    """Tokens of the page being generated (batch size 1), parsed incrementally for the live view."""
+    """Tokens of the page being generated one page at a time, parsed incrementally for the live view.
+
+    `attempt` identifies one generation of the page: when a page is generated again in the same job
+    (the page-by-page retry of a failed batch), the client sees a new attempt and starts over instead
+    of appending the new tokens to the old ones."""
+
+    _attempts = itertools.count(1)
 
     def __init__(self, page: int):
         self.page = page
+        self.attempt = next(LivePage._attempts)
         self.parser = DocLangParser()
         self.text: list[str] = []
         self.special: list[bool] = []
@@ -160,17 +168,17 @@ class LivePage:
             if n == self.sent and not elements:
                 return None
             s = self.sent
-            out = {"page": self.page, "start": s, "text": self.text[s:n], "special": self.special[s:n],
-                   "ms": self.ms[s:n], "kind": self.parser.kinds[s:n], "el": self.parser.token_el[s:n],
+            out = {"page": self.page, "attempt": self.attempt, "start": s, "text": self.text[s:n],
+                   "special": self.special[s:n], "ms": self.ms[s:n], "kind": self.parser.kinds[s:n], "el": self.parser.token_el[s:n],
                    "elements": elements}
             self.sent = n
             return out
 
     def snapshot(self) -> dict[str, Any]:
         with self.lock:
-            return {"page": self.page, "tokens": {"text": list(self.text), "special": list(self.special),
-                                                  "ms": list(self.ms), "kind": list(self.parser.kinds),
-                                                  "el": list(self.parser.token_el)},
+            return {"page": self.page, "attempt": self.attempt,
+                    "tokens": {"text": list(self.text), "special": list(self.special), "ms": list(self.ms),
+                               "kind": list(self.parser.kinds), "el": list(self.parser.token_el)},
                     "elements": self.parser.elements_json()}
 
 
@@ -453,7 +461,16 @@ class IngestCentre:
         if t == "tokens":
             for k, v in e["counts"].items():
                 job._counts[int(k)] = v
-            if "text" in e and job.live is not None and job.live.page == e["page"]:
+            if "text" in e:
+                # Token text comes from single-page generation: always at batch size 1, and at a
+                # larger batch size for a one-page chunk or the page-by-page retry of a failed
+                # batch. Token 0 starts a fresh live page, so a retried page never continues an
+                # earlier attempt's tokens.
+                live = job.live
+                if live is None or live.page != e["page"] or (e["i"] == 0 and live.text):
+                    if live is not None and live.page != e["page"]:
+                        self._flush(job, force=True)   # the previous page's last tokens
+                    job.live = LivePage(e["page"])
                 job.live.feed(e["text"], e["special"], e.get("ms"))
             self._flush(job)
             return

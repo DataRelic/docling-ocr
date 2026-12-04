@@ -1,6 +1,7 @@
 /* Document screen: page rail | source page with boxes | output tabs (Rendered, Markdown, DocLang,
  * Replay) | Export panel. Live while the document is being processed: the rail updates per page and
- * the page being generated (batch size 1) fills in token by token. */
+ * a page generated on its own (batch size 1, a one-page chunk, or the page-by-page retry of a failed
+ * batch) fills in token by token. */
 
 import { $, $$, api, esc, icon, fmtDuration, fmtDate, plural, statusBadge, modelLabel, confirmDialog, toast, copyText, docUrl } from './util.js';
 import * as events from './events.js';
@@ -19,7 +20,7 @@ export function mount(view, params) {
   const base = docUrl(id);
   const st = {
     doc: null, page: null, tab: params.tab || 'rendered', res: null, mode: 'none', // none | done | live | batch | pending | failed
-    followLive: false, exportOpen: panelPref(), loadSeq: 0,
+    followLive: false, exportOpen: panelPref(), loadSeq: 0, liveAttempt: null,
   };
 
   view.innerHTML = `
@@ -152,7 +153,7 @@ export function mount(view, params) {
         showMsg(`<div class="msg-icon err">${icon('warn')}</div><h3>This page failed</h3><pre class="err-pre">${esc((res.error || 'unknown error').split('\n').slice(0, 6).join('\n'))}</pre>
           <div class="msg-actions">${job ? '' : `<button class="btn primary" data-act="retry-page">${icon('rerun')}<span>Retry this page</span></button>`}</div>`);
       }
-    } else if (running && (job.progress?.batch_size || 1) === 1) {
+    } else if (running && ((job.progress?.batch_size || 1) === 1 || job.live_page === n)) {
       await startLive(n, seq);
     } else if (running) {
       st.mode = 'batch';
@@ -178,6 +179,7 @@ export function mount(view, params) {
     if (seq !== st.loadSeq) return;
     st.mode = 'live';
     st.followLive = true;
+    st.liveAttempt = snap.page === n ? snap.attempt : null;
     pv.caret = true; pv.followMode = true;
     const tokens = snap.page === n ? snap.tokens : { text: [], special: [], kind: [], el: [], ms: [] };
     pv.load({ image: { src: `${base}/pages/${n}/image`, width: 0, height: 0 }, tokens, elements: snap.page === n ? snap.elements : [], live: true });
@@ -588,8 +590,13 @@ export function mount(view, params) {
         if (st.followLive || st.page === ev.page) showPage(ev.page, { force: true });
         break;
       case 'page_tokens':
+        // a page generated on its own inside a larger batch run, or the next page of a retry
+        if (ev.page !== st.page && st.followLive && ev.start === 0) { showPage(ev.page, { force: true }); break; }
+        if (st.mode === 'batch' && ev.page === st.page) { showPage(st.page, { force: true }); break; }
         if (st.mode === 'live' && ev.page === st.page) {
-          if (pv.append(ev) === false) { showPage(st.page, { force: true }); break; }
+          if (st.liveAttempt == null && ev.start === 0) st.liveAttempt = ev.attempt;
+          // another attempt at this page (a retry) starts over; a gap means missed tokens
+          if (ev.attempt !== st.liveAttempt || pv.append(ev) === false) { showPage(st.page, { force: true }); break; }
           pv.setP(pv.N);
           const s = pv.model.tokens.ms;
           const n = pv.N;
