@@ -115,37 +115,42 @@ class EventHub:
     """Fan-out of event dicts from worker threads to asyncio SSE subscribers."""
 
     def __init__(self) -> None:
-        self._subs: set[tuple[asyncio.AbstractEventLoop, asyncio.Queue]] = set()
+        self._subs: dict[asyncio.Queue, asyncio.AbstractEventLoop] = {}
         self._lock = threading.Lock()
         self._seq = 0
 
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=10000)
         with self._lock:
-            self._subs.add((asyncio.get_running_loop(), q))
+            self._subs[q] = asyncio.get_running_loop()
         return q
 
     def unsubscribe(self, q: asyncio.Queue) -> None:
         with self._lock:
-            self._subs = {s for s in self._subs if s[1] is not q}
+            self._subs.pop(q, None)
 
     def publish(self, ev: dict[str, Any]) -> None:
         with self._lock:
             self._seq += 1
             ev = {**ev, "seq": self._seq}
-            subs = list(self._subs)
-        for loop, q in subs:
-            try:
-                loop.call_soon_threadsafe(_put, q, ev)
-            except RuntimeError:  # loop closed
-                self.unsubscribe(q)
+            for q, loop in list(self._subs.items()):
+                try:
+                    loop.call_soon_threadsafe(self._put, q, ev)
+                except RuntimeError:  # loop closed
+                    self._subs.pop(q)
 
-
-def _put(q: asyncio.Queue, ev: dict[str, Any]) -> None:
-    try:
-        q.put_nowait(ev)
-    except asyncio.QueueFull:  # a stuck client; it refetches state when it reconnects
-        pass
+    def _put(self, q: asyncio.Queue, ev: dict[str, Any]) -> None:
+        with self._lock:
+            if q not in self._subs:
+                return
+            if q.full():
+                # End the stream immediately. EventSource will reconnect and receive a fresh hello.
+                self._subs.pop(q)
+                while not q.empty():
+                    q.get_nowait()
+                q.put_nowait(None)
+            else:
+                q.put_nowait(ev)
 
 
 # ---------------------------------------------------------------------------- jobs
@@ -706,13 +711,16 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
 
     @app.get("/api/events")
     async def api_events(request: Request) -> StreamingResponse:
-        with centre.cv:
-            centre.ensure_accepting()
-            q = centre.hub.subscribe()
-        hello = {"type": "hello", "status": await run_in_threadpool(centre.status), "jobs": centre.jobs_public()}
+        centre.ensure_accepting()
 
         async def stream():
+            with centre.cv:
+                if centre._stop:
+                    return
+                q = centre.hub.subscribe()
             try:
+                hello = {"type": "hello", "status": await run_in_threadpool(centre.status),
+                         "jobs": centre.jobs_public()}
                 yield "retry: 2000\n\n" + sse(hello)
                 while True:
                     try:
@@ -722,7 +730,7 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
                             return
                         yield ": ping\n\n"
                         continue
-                    if ev["type"] == "shutdown":
+                    if ev is None or ev["type"] == "shutdown":
                         return
                     yield sse(ev)
             finally:

@@ -561,6 +561,34 @@ def test_event_hub_fans_out_across_threads():
     asyncio.run(main())
 
 
+def test_sse_overflow_closes_stream_and_reconnect_gets_fresh_jobs(lib):
+    from starlette.requests import Request
+
+    app = create_app(lib, start_worker=False)
+    centre = app.state.centre
+    endpoint = next(route.endpoint for route in app.routes if route.path == "/api/events")
+    request = Request({"type": "http", "headers": []})
+
+    async def exercise():
+        first = (await endpoint(request)).body_iterator
+        assert '"jobs":[]' in await anext(first)
+        for _ in range(10_001):
+            centre.publish({"type": "progress"})
+        job = centre.enqueue({"id": "scan", "model": {"id": "2b"}, "prompt": "<doclang>"}, IngestOptions(), "ingest")
+        with pytest.raises(StopAsyncIteration):
+            await anext(first)
+
+        second = (await endpoint(request)).body_iterator
+        try:
+            hello = json.loads((await anext(second)).split("data: ", 1)[1])
+            assert hello["type"] == "hello"
+            assert [(j["id"], j["state"]) for j in hello["jobs"]] == [(job.id, "queued")]
+        finally:
+            await second.aclose()
+
+    asyncio.run(exercise())
+
+
 def test_pseudo_token_view_matches_stored_elements():
     from doclingocr.doclang import parse_tokens, pseudo_tokens
 
