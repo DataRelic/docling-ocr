@@ -664,6 +664,13 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
         except (KeyError, ValueError):
             raise HTTPException(404, "document not found") from None
 
+    @contextmanager
+    def reserve_existing_doc(doc_id: str):
+        # On Windows several path spellings can open the same document. Reserve its stored ID.
+        canonical_id = get_doc(doc_id)["id"]
+        with centre.reserve_document(canonical_id):
+            yield get_doc(canonical_id)
+
     def doc_payload(doc: dict[str, Any], full: bool = True) -> dict[str, Any]:
         job = centre.active_job(doc["id"])
         out = dict(doc)
@@ -752,8 +759,8 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
 
     @app.delete("/api/documents/{doc_id}")
     def api_delete(doc_id: str) -> dict[str, Any]:
-        with centre.reserve_document(doc_id):
-            doc_id = get_doc(doc_id)["id"]
+        with reserve_existing_doc(doc_id) as doc:
+            doc_id = doc["id"]
             job = centre.active_job(doc_id)
             if job is not None:
                 if job.state == "running":
@@ -849,19 +856,19 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
 
     @app.post("/api/documents/{doc_id}/exports")
     def api_rebuild_exports(doc_id: str) -> dict[str, Any]:
-        with centre.reserve_document(doc_id):
-            doc = get_doc(doc_id)
+        with reserve_existing_doc(doc_id) as doc:
+            doc_id = doc["id"]
             job = centre.active_job(doc_id)
             if job is not None and job.state == "running":
                 raise HTTPException(409, "this document is being processed")
             if not doc["stats"].get("pages_done"):
                 raise HTTPException(409, "no finished pages to export yet")
             try:
-                info = build_exports(lib, doc["id"])
+                info = build_exports(lib, doc_id)
             except Exception as e:  # noqa: BLE001
                 log.exception("Could not rebuild exports for %s", doc_id)
                 raise HTTPException(500, f"export failed: {type(e).__name__}: {e}") from e
-            centre.publish({"type": "exports_built", "doc_id": doc["id"], "files": info["files"], "merge": info["merge"]})
+            centre.publish({"type": "exports_built", "doc_id": doc_id, "files": info["files"], "merge": info["merge"]})
         return info
 
     @app.get("/api/documents/{doc_id}/exports.zip")
@@ -991,9 +998,10 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
 
     @app.post("/api/documents/{doc_id}/run")
     def api_run(doc_id: str, body: RunBody) -> dict[str, Any]:
-        with centre.reserve_document(doc_id):
+        centre.ensure_accepting()
+        with reserve_existing_doc(doc_id) as doc:
             centre.ensure_accepting()
-            doc = get_doc(doc_id)
+            doc_id = doc["id"]
             if centre.active_job(doc_id) is not None:
                 raise HTTPException(409, "this document already has a queued or running job")
             try:
@@ -1003,7 +1011,7 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
             opts = options(body.model or doc["model"]["id"], prompt, body.pages, body.batch_size,
                            body.record_timeline, force=body.force, retry_failed=body.retry_failed)
             try:
-                doc = prepare_document(lib, lib.source_path(doc), opts, doc_id=doc["id"])
+                doc = prepare_document(lib, lib.source_path(doc), opts, doc_id=doc_id)
             except (IngestError, ValueError) as e:
                 msg = str(e).replace("use --force", "choose a full re-run")
                 raise HTTPException(400, msg) from e

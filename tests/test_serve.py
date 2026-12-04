@@ -276,7 +276,9 @@ def test_same_document_submissions_are_serialized(lib, monkeypatch, upload):
         assert sum(j["state"] == "queued" for j in app.state.centre.jobs_public()) == 1
 
 
-def test_delete_cancels_queued_job_before_worker_can_claim_it(lib, monkeypatch):
+@pytest.mark.parametrize("alias", [False, pytest.param(True, marks=pytest.mark.skipif(
+    sys.platform != "win32", reason="Win32 also resolves the directory with a trailing dot"))])
+def test_delete_cancels_queued_job_before_worker_can_claim_it(lib, monkeypatch, alias):
     app = create_app(lib, engine_factory=Factory(), start_worker=False)
     centre = app.state.centre
     worker_claimed = threading.Event()
@@ -299,7 +301,8 @@ def test_delete_cancels_queued_job_before_worker_can_claim_it(lib, monkeypatch):
     with TestClient(app) as client:
         response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
         [job] = response.json()["jobs"]
-        assert client.delete(f"/api/documents/{job['doc_id']}").status_code == 200
+        doc_id = job["doc_id"] + "." if alias else job["doc_id"]
+        assert client.delete(f"/api/documents/{doc_id}").status_code == 200
         assert not worker_claimed.is_set()
         assert job_state(client, job["id"]) == "cancelled"
 
