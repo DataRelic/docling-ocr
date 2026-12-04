@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from test_ingest import FakeEngine
 
-from doclingocr.engine import GenResult
+from doclingocr.engine import GenResult, model_alias
 from doclingocr.ingest import IngestOptions, ingest
 from doclingocr.library import Library
 from doclingocr.serve import EventHub, create_app, sanitize_filename
@@ -172,6 +172,63 @@ def test_stop_cancels_running_and_queued_jobs_and_rejects_uploads(lib):
         assert len(lib.list()) == 2
     assert job_state(client, first["id"]) == "cancelled"
     assert lib.get(first["doc_id"])["status"] == "cancelled"
+
+
+def test_preload_and_model_switch_share_the_gpu_worker(lib):
+    loading = threading.Event()
+    release = threading.Event()
+    operations = []
+
+    class BlockingLoad(FakeEngine):
+        def load(self):
+            operations.append(("load", model_alias(self.model_id), threading.get_ident()))
+            if model_alias(self.model_id) == "2b":
+                loading.set()
+                assert release.wait(10)
+            super().load()
+
+        def unload(self):
+            operations.append(("unload", model_alias(self.model_id), threading.get_ident()))
+
+    app, client = make_client(lib, BlockingLoad)
+    centre = app.state.centre
+    with client:
+        centre.preload("2b")
+        try:
+            assert loading.wait(5)
+            assert centre.model_status()["loading"]
+            response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")},
+                                   data={"model": "500m"})
+            [job] = response.json()["jobs"]
+            assert job["state"] == "queued"
+        finally:
+            release.set()
+        wait_for(lambda: job_state(client, job["id"]) == "done")
+        assert [(action, alias) for action, alias, _ in operations] == [
+            ("load", "2b"), ("unload", "2b"), ("load", "500m"),
+        ]
+        assert len({ident for _, _, ident in operations}) == 1
+        assert not centre.model_status()["loading"]
+
+
+def test_failed_preload_leaves_worker_available(lib, caplog):
+    class FailFirstLoad(FakeEngine):
+        def load(self):
+            if not getattr(self, "attempted", False):
+                self.attempted = True
+                raise RuntimeError("preload failed")
+            super().load()
+
+    app, client = make_client(lib, Factory(FailFirstLoad))
+    centre = app.state.centre
+    with client:
+        centre.preload("2b")
+        wait_for(lambda: any(r.exc_info and str(r.exc_info[1]) == "preload failed" for r in caplog.records))
+        wait_for(lambda: not centre.model_status()["loading"])
+        response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")},
+                               data={"model": "2b"})
+        [job] = response.json()["jobs"]
+        wait_for(lambda: job_state(client, job["id"]) == "done")
 
 
 # ---------------------------------------------------------------------------- end to end

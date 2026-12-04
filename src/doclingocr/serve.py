@@ -249,6 +249,7 @@ class IngestCentre:
         self.queue: deque[str] = deque()
         self.current: Job | None = None
         self.cv = threading.Condition()
+        self._pending_preload: str | None = None
         self._stop = False
         self._stop_complete = threading.Event()
         self._thread: threading.Thread | None = None
@@ -427,14 +428,19 @@ class IngestCentre:
     def _loop(self) -> None:
         while True:
             with self.cv:
-                while not self.queue and not self._stop:
+                while not (self.queue or self._pending_preload or self._stop):
                     self.cv.wait()
                 if self._stop:
                     return
-                job = self.jobs[self.queue.popleft()]
-                job.state, job.started = "running", time.time()
-                job.progress["phase"] = "starting"
-                self.current = job
+                preload, self._pending_preload = self._pending_preload, None
+                if preload is None:
+                    job = self.jobs[self.queue.popleft()]
+                    job.state, job.started = "running", time.time()
+                    job.progress["phase"] = "starting"
+                    self.current = job
+            if preload is not None:
+                self._load_preload(preload)
+                continue
             log.info("Job %s started for %s", job.id, job.doc_id)
             self.publish({"type": "job_started", "doc_id": job.doc_id, "job": self.job_public(job)})
             self.publish_status()
@@ -464,22 +470,25 @@ class IngestCentre:
         return self.engine
 
     def preload(self, model: str | None = None) -> None:
-        def go() -> None:
-            with self.cv:
-                if self.current is not None:
-                    return
-            eng = self._engine_for(resolve_model(model))
+        model_id = resolve_model(model)
+        with self.cv:
+            self.ensure_accepting()
+            self._pending_preload = model_id
+            self.cv.notify_all()
+
+    def _load_preload(self, model_id: str) -> None:
+        try:
+            eng = self._engine_for(model_id)
             self.engine_loading = True
             self.publish_status()
-            try:
-                log.info("Loading model %s", eng.model_id)
-                eng.load()
-                log.info("Model %s loaded in %.2f s", eng.model_id, eng.load_s)
-            finally:
-                self.engine_loading = False
-                self.publish_status()
-
-        threading.Thread(target=go, daemon=True, name="preload").start()
+            log.info("Loading model %s", eng.model_id)
+            eng.load()
+            log.info("Model %s loaded in %.2f s", eng.model_id, eng.load_s)
+        except Exception:
+            log.exception("Could not preload model %s", model_id)
+        finally:
+            self.engine_loading = False
+            self.publish_status()
 
     def _run(self, job: Job) -> None:
         try:
@@ -492,7 +501,6 @@ class IngestCentre:
             job.progress["phase"] = job.state
         except Exception as e:  # noqa: BLE001 - the job fails, the worker keeps going
             log.exception("Job %s failed for %s", job.id, job.doc_id)
-            self.engine_loading = False
             try:
                 doc = self.lib.get(job.doc_id)
                 if doc["status"] in ("running", "queued"):
@@ -503,6 +511,8 @@ class IngestCentre:
                 log.exception("Could not save terminal document state for job %s (%s)", job.id, job.doc_id)
             job.state, job.error = "failed", f"{type(e).__name__}: {e}"[:2000]
             job.progress["phase"] = "failed"
+        finally:
+            self.engine_loading = False
 
     def _flush(self, job: Job, force: bool = False) -> None:
         now = time.monotonic()
