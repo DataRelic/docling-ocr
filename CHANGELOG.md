@@ -9,6 +9,7 @@ All notable changes to this project are recorded here. The format follows
 - The live view shows the DocLang tokens under the rendered output, like the Replay tab.
 - Fixed the Document screen showing a stale page after Cancel, after a reconnect, or when a re-run is queued, and losing the live caret when a run starts on the Replay tab. The page title no longer keeps the previous page's figures when the view follows a run onto a page that run added.
 - Log server, model, job and page activity to stdout, with a `--log-level` option on both serving entry points.
+- Show successful inline export previews and model-loading progress bars at `DEBUG` only. Export downloads and failed requests still appear at `INFO`.
 - Fixed a rejected full re-run (changed model or prompt with an invalid page range) deleting the saved page results.
 - Stopping the server now cancels queued jobs and saves their documents as `cancelled`; requests for new work during shutdown get `503`.
 - Fixed a failed model load leaving the document's run record open, and a failed tokenizer setup leaving the model reported as loaded.
