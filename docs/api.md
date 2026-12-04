@@ -25,7 +25,8 @@ documents are saved as `cancelled` and "Run pending pages" starts them again. If
 a running document is marked `interrupted` at the next start and a queued one stays `queued`.
 
 While the server is stopping, `POST /api/ingest`, `POST /api/documents/{id}/run` and `GET /api/events` answer
-`503`. A client that reads `/api/events` too slowly has its stream closed; when it reconnects, `hello` carries
-the current status and jobs.
+`503`, and so does `DELETE /api/documents/{id}` for a document whose queued job the shutdown is cancelling. A
+client that reads `/api/events` too slowly has its stream closed; when it reconnects, `hello` carries the current
+status and jobs.
 
 The file layout behind these endpoints is described in [library-format.md](library-format.md).
