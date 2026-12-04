@@ -377,6 +377,7 @@ export function mount(view, params) {
   function applyTab() {
     const pane = $('#out-pane', view);
     pane.dataset.tab = st.tab;
+    pane.classList.toggle('live', st.mode === 'live');
     root.classList.toggle('replaying', st.tab === 'replay');
     const tools = $('#out-tools', view);
     tools.innerHTML = '';

@@ -416,7 +416,15 @@ export class PageView {
 
   _follow(act) {
     const { streamScroll, docScroll } = this.r;
-    if (this._visible(streamScroll)) streamScroll.scrollTop = streamScroll.scrollHeight;
+    if (this._visible(streamScroll)) {
+      // keep the newest token in view; the bottom of the scroller is padding, and in a short pane
+      // (the live and replay split, a narrow window) scrolling to the very bottom shows only that
+      const cur = this.p > 0 ? this.v.tokNodes[this.p - 1] : null;
+      if (cur) {
+        const r = cur.getBoundingClientRect(), pr = streamScroll.getBoundingClientRect();
+        if (r.bottom > pr.bottom - 8 || r.top < pr.top) streamScroll.scrollTop += r.bottom - pr.bottom + pr.height * 0.25;
+      }
+    }
     if (this._visible(docScroll)) {
       const n = act ? this.v.nodes.get(act.id) : null;
       const target = n || this.r.doc.lastElementChild;
