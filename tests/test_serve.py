@@ -1,5 +1,5 @@
 """Web server with a fake engine (no GPU): upload -> job -> document -> pages/exports -> zip -> delete,
-cancelling, model switching, startup reconciliation, upload file name sanitising, event hub."""
+cancelling, model switching, startup reconciliation, upload file name sanitising, event hub, live pages."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from doclingocr import serve
 from doclingocr.engine import GenResult, model_alias
 from doclingocr.ingest import IngestOptions, ingest, prepare_document
 from doclingocr.library import Library
-from doclingocr.serve import EventHub, create_app, sanitize_filename
+from doclingocr.serve import EventHub, IngestCentre, Job, create_app, sanitize_filename
 
 
 def pdf_bytes(n: int = 3, size: tuple[int, int] = (612, 792)) -> bytes:
@@ -571,6 +571,142 @@ def test_library_reports_corrupt_metadata_and_keeps_other_docs(lib, tmp_path, ca
     app = create_app(lib, start_worker=False)
     assert app.state.interrupted == [valid]
     assert any("broken" in r.message and r.exc_info for r in caplog.records)
+
+
+# ---------------------------------------------------------------------------- live page
+TOKENS = [("<text>", True), ("Hello", False), (" world", False), ("</text>", True)]
+
+
+def live_centre(lib: Library, batch_size: int) -> tuple[IngestCentre, Job, list[dict]]:
+    centre = IngestCentre(lib)
+    published: list[dict] = []
+    centre.publish = published.append
+    doc = {"id": "d", "title": "d", "model": {"id": "ibm-granite/granite-docling-v2-2b"}, "prompt": "<doclang>"}
+    job = Job(doc, IngestOptions(batch_size=batch_size), "ingest")
+    centre._on_event(job, {"type": "doc_started", "doc_id": "d", "pages": [1, 2, 3], "total": 3,
+                           "batch_size": batch_size})
+    return centre, job, published
+
+
+def stream_page(centre: IngestCentre, job: Job, page: int, tokens=TOKENS) -> None:
+    for i, (text, special) in enumerate(tokens):
+        centre._on_event(job, {"type": "tokens", "doc_id": "d", "counts": {page: i + 1}, "page": page, "i": i,
+                               "text": text, "special": special, "ms": 10.0 * (i + 1)})
+
+
+def page_tokens(published: list[dict], page: int) -> list[dict]:
+    return [e for e in published if e["type"] == "page_tokens" and e["page"] == page]
+
+
+def test_live_page_at_batch_size_one(lib):
+    centre, job, published = live_centre(lib, 1)
+    centre._on_event(job, {"type": "page_started", "doc_id": "d", "page": 1, "index": 1, "total": 3})
+    assert job.live is not None and job.live.page == 1 and job.public()["live_page"] == 1
+    stream_page(centre, job, 1)
+    centre._flush(job, force=True)
+    snap = job.live.snapshot()
+    assert "".join(snap["tokens"]["text"]) == "<text>Hello world</text>"
+    assert [e["type"] for e in snap["elements"]] == ["text"]
+    sent = page_tokens(published, 1)
+    assert sent and all(e["attempt"] == snap["attempt"] for e in sent)
+    assert sum(len(e["text"]) for e in sent) == len(TOKENS)
+
+
+def test_single_page_generation_in_a_larger_batch_gets_a_live_page(lib):
+    # batch size 2, three pages: the last chunk holds one page and is generated on its own
+    centre, job, published = live_centre(lib, 2)
+    for n in (1, 2):
+        centre._on_event(job, {"type": "page_started", "doc_id": "d", "page": n, "index": n, "total": 3})
+    assert job.live is None                       # a real batch reports counts only
+    centre._on_event(job, {"type": "tokens", "doc_id": "d", "counts": {1: 5, 2: 3}})
+    assert job.live is None
+    centre._on_event(job, {"type": "page_started", "doc_id": "d", "page": 3, "index": 3, "total": 3})
+    stream_page(centre, job, 3)
+    assert job.live is not None and job.live.page == 3 and job.public()["live_page"] == 3
+    centre._flush(job, force=True)
+    assert "".join(t for e in page_tokens(published, 3) for t in e["text"]) == "<text>Hello world</text>"
+
+
+def test_batch_retried_page_by_page_starts_each_page_afresh(lib):
+    centre, job, published = live_centre(lib, 2)
+    # the batch failed; the retry generates page 1, then page 2, then page 1 again (a second retry)
+    stream_page(centre, job, 1, TOKENS[:2])
+    first = job.live.attempt
+    stream_page(centre, job, 2)
+    assert job.live.page == 2 and sorted(job.lives) == [1, 2]
+    centre._flush(job, force=True)
+    assert sum(len(e["text"]) for e in page_tokens(published, 1)) == 2
+    stream_page(centre, job, 1)
+    assert job.live.page == 1 and job.live.attempt != first
+    # not joined to the first attempt
+    assert "".join(job.live.snapshot()["tokens"]["text"]) == "<text>Hello world</text>"
+    centre._flush(job, force=True)
+    again = [e for e in page_tokens(published, 1) if e["attempt"] == job.live.attempt]
+    assert again[0]["start"] == 0
+
+
+def test_live_page_restarts_when_the_same_page_is_generated_again(lib):
+    centre, job, _ = live_centre(lib, 1)
+    centre._on_event(job, {"type": "page_started", "doc_id": "d", "page": 1, "index": 1, "total": 3})
+    started = job.live.attempt
+    stream_page(centre, job, 1, TOKENS[:2])
+    assert job.live.attempt == started            # token 0 of the first attempt keeps the page_started live page
+    stream_page(centre, job, 1)
+    assert job.live.attempt != started and len(job.live.text) == len(TOKENS)
+
+
+def stream_rows(centre: IngestCentre, job: Job, pages: list[int], tokens=TOKENS) -> None:
+    """A batch: every step produces one token for every page, then the step's progress."""
+    for i, (text, special) in enumerate(tokens):
+        for n in pages:
+            centre._on_event(job, {"type": "tokens", "doc_id": "d", "counts": {n: i + 1}, "page": n, "i": i,
+                                   "text": text, "special": special, "ms": 10.0 * (i + 1), "batch": True})
+        centre._on_event(job, {"type": "tokens", "doc_id": "d", "counts": {n: i + 1 for n in pages}})
+
+
+def test_batch_rows_each_get_a_live_page_flushed_together(lib):
+    centre, job, published = live_centre(lib, 2)
+    for n in (1, 2):
+        centre._on_event(job, {"type": "page_started", "doc_id": "d", "page": n, "index": n, "total": 3})
+    stream_rows(centre, job, [1, 2])
+    centre._flush(job, force=True)
+    assert sorted(job.lives) == [1, 2] and job.public()["live_pages"] == [1, 2]
+    assert job.live.page == 1                   # the batch's first page is the default one to show
+    for n in (1, 2):
+        sent = page_tokens(published, n)
+        assert sent and all(e["batch"] for e in sent)
+        assert "".join(t for e in sent for t in e["text"]) == "<text>Hello world</text>"
+    centre._on_event(job, {"type": "page_finished", "doc_id": "d", "page": 1, "status": "done", "num_tokens": 4})
+    assert sorted(job.lives) == [2]
+    # the batch failed after all and page 2 is retried on its own: a new attempt, shown by default
+    first = job.lives[2].attempt
+    stream_page(centre, job, 2)
+    assert job.live.page == 2 and job.live.attempt != first and not job.live.batch
+    centre._on_event(job, {"type": "doc_finished", "doc_id": "d", "status": "cancelled", "stats": {}})
+    assert job.lives == {} and job.live is None
+
+
+def test_live_endpoint_answers_for_the_page_asked(lib):
+    app = create_app(lib, engine_factory=Factory(), start_worker=False)
+    with TestClient(app) as client:
+        r = client.post("/api/ingest", files=[("files", ("a.pdf", pdf_bytes(3), "application/pdf"))])
+        [job_id] = [j["id"] for j in r.json()["jobs"]]
+        centre: IngestCentre = app.state.centre
+        job = centre.jobs[job_id]
+        doc_id = job.doc_id
+        assert client.get(f"/api/documents/{doc_id}/live").json()["page"] is None
+        job.state = "running"
+        centre._on_event(job, {"type": "doc_started", "doc_id": doc_id, "pages": [1, 2, 3], "total": 3,
+                               "batch_size": 2})
+        for i, (text, special) in enumerate(TOKENS[:2]):
+            for n in (1, 2):
+                centre._on_event(job, {"type": "tokens", "doc_id": doc_id, "counts": {n: i + 1}, "page": n, "i": i,
+                                       "text": text, "special": special, "ms": 1.0, "batch": True})
+        live = client.get(f"/api/documents/{doc_id}/live?page=2").json()
+        assert live["page"] == 2 and live["live_pages"] == [1, 2] and live["batch"] is True
+        assert live["tokens"]["text"] == ["<text>", "Hello"] and live["attempt"] == job.lives[2].attempt
+        assert client.get(f"/api/documents/{doc_id}/live?page=3").json()["page"] == 1    # not in flight: default
+        assert client.get(f"/api/documents/{doc_id}/live").json()["page"] == 1
 
 
 # ---------------------------------------------------------------------------- helpers

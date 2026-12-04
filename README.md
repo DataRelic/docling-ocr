@@ -20,8 +20,10 @@ This is an independent project. It is not affiliated with, sponsored by or endor
 
 - **Ingest PDFs and images.** PDF pages are rendered at 144 DPI; an image is one page. A whole folder can be
   ingested at once; each file becomes one document.
-- **Live view while processing.** The page being generated fills in token by token (at batch size 1), and
-  the page rail and library update as pages finish.
+- **Live view while processing.** The page being generated fills in token by token: boxes appear on the page
+  image as each element is located, with the rendered output and the DocLang tokens next to it. At batch sizes
+  above 1 every page of the batch is live; click one in the page rail to watch it. The page rail and library
+  update as pages finish.
 - **Side-by-side review.** The page image with type-coloured boxes next to the output as Rendered, Markdown or
   DocLang. Hover or click a box, block or token and the other side follows.
 - **Exports.** Markdown, HTML, Docling JSON (DoclingDocument), raw DocLang, one CSV per table, one PNG per

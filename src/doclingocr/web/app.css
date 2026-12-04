@@ -292,6 +292,7 @@ h1, h2, h3 { margin: 0; letter-spacing: -.01em; }
 
 .doc-body { display: grid; grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1fr) 0; min-height: 0; position: relative; }
 .xp-open .doc-body { grid-template-columns: 112px minmax(0, 1fr) minmax(0, 1fr) 320px; }
+.load-failed .doc-body > :not(#doc-err) { display: none; }
 
 .rail { overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 10px 10px 30px; display: flex; flex-direction: column; gap: 10px; }
 .rp { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; border: 1.5px solid transparent; border-radius: 8px; background: none; cursor: pointer; }
@@ -361,8 +362,8 @@ h1, h2, h3 { margin: 0; letter-spacing: -.01em; }
 .out-body { flex: 1; position: relative; min-height: 0; display: flex; flex-direction: column; }
 .out-body > .scroll { flex: 1; overflow: auto; min-height: 0; display: none; }
 .out-pane[data-tab="rendered"] .doc-scroll, .out-pane[data-tab="doclang"] .stream-scroll, .out-pane[data-tab="markdown"] .md-scroll { display: block; }
-.out-pane[data-tab="replay"] .doc-scroll { display: block; flex: 3; }
-.out-pane[data-tab="replay"] .stream-scroll { display: block; flex: 2; border-top: 1px solid var(--line); background: var(--panel-2); }
+.out-pane[data-tab="replay"] .doc-scroll, .out-pane.live[data-tab="rendered"] .doc-scroll { display: block; flex: 3; }
+.out-pane[data-tab="replay"] .stream-scroll, .out-pane.live[data-tab="rendered"] .stream-scroll { display: block; flex: 2; border-top: 1px solid var(--line); background: var(--panel-2); }
 .out-pane.has-msg .out-body > .scroll { display: none !important; }
 .out-msg { flex: 1; display: grid; place-items: center; padding: 30px; overflow: auto; }
 .msg-inner { max-width: 460px; text-align: center; color: var(--muted); }

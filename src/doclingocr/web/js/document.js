@@ -1,6 +1,7 @@
 /* Document screen: page rail | source page with boxes | output tabs (Rendered, Markdown, DocLang,
  * Replay) | Export panel. Live while the document is being processed: the rail updates per page and
- * the page being generated (batch size 1) fills in token by token. */
+ * the page being generated fills in token by token. In a batch every page of the batch is live;
+ * the rail chooses which one to watch. */
 
 import { $, $$, api, esc, icon, fmtDuration, fmtDate, plural, statusBadge, modelLabel, confirmDialog, toast, copyText, docUrl } from './util.js';
 import * as events from './events.js';
@@ -19,7 +20,7 @@ export function mount(view, params) {
   const base = docUrl(id);
   const st = {
     doc: null, page: null, tab: params.tab || 'rendered', res: null, mode: 'none', // none | done | live | batch | pending | failed
-    followLive: false, exportOpen: panelPref(), loadSeq: 0,
+    followLive: false, exportOpen: panelPref(), loadSeq: 0, liveAttempt: null,
   };
 
   view.innerHTML = `
@@ -96,12 +97,19 @@ export function mount(view, params) {
   const clock = new ReplayClock(pv, () => updateTransport());
 
   /* ---------------------------------------------------------------- loading */
-  async function loadDoc(selectPage = true) {
+  // `reshow`: show the selected page again from the fresh metadata (after a reconnect). Without it the
+  // page is shown again only when what is on screen no longer matches the document (see staleView).
+  async function loadDoc(selectPage = true, { reshow = false } = {}) {
     let doc;
     try { doc = await api(base); } catch (e) {
-      view.querySelector('.doc-body').innerHTML = `<div class="notice err center">${esc(e.message === 'document not found' ? 'This document is not in the library (it may have been deleted).' : e.message)} <a href="#/">Back to the library</a></div>`;
+      const gone = e.message === 'document not found';
+      // a refresh that fails for another reason keeps what is on screen; the next event retries
+      if (st.doc && !gone) { toast(`Could not refresh this document: ${e.message}`, 'err'); return; }
+      st.doc = null;
+      showLoadError(gone ? 'This document is not in the library (it may have been deleted).' : e.message);
       return;
     }
+    hideLoadError();
     st.doc = doc;
     if (doc.job) events.upsertJob(doc.job);
     renderHead();
@@ -114,8 +122,37 @@ export function mount(view, params) {
       const live = job?.state === 'running' ? (job.live_page || job.progress?.current?.[0]) : null;
       const first = pages.includes(want) ? want : live || (doc.pages.find((p) => p.status === 'done') || doc.pages[0])?.n;
       if (first) await showPage(first);
+    } else if (st.page != null && (reshow || staleView())) {
+      const follow = st.followLive;
+      const job = events.jobForDoc(id);
+      const live = job?.state === 'running' ? (job.live_page || job.progress?.current?.[0]) : null;
+      // while following the run, go on to the page it is on now (it may have moved on meanwhile);
+      // in a batch, stay on the watched page while it is still generating
+      await showPage(follow && live && !pageRunning(st.page) ? live : st.page, { force: true });
     }
   }
+
+  // The page on screen no longer matches the document: a result is shown for a page a re-run has
+  // reset, a page is shown as waiting or generating although it has finished, or as generating
+  // although no job is running it any more (the job was cancelled or failed mid-page).
+  function staleView() {
+    const info = pageInfo(st.page);
+    if (!info) return false;
+    const shown = st.mode === 'done' || st.mode === 'failed';
+    if (info.status === 'pending' ? shown : !shown) return true;
+    if (st.mode !== 'live' && st.mode !== 'batch') return false;
+    const job = events.jobForDoc(id);
+    return !(job?.state === 'running' && (job.progress?.current || []).includes(st.page));
+  }
+
+  // Instead of the screen's panes, keeping them in the page so a later successful load can show them again.
+  function showLoadError(msg) {
+    let n = $('#doc-err', view);
+    if (!n) { n = document.createElement('div'); n.id = 'doc-err'; n.className = 'notice err center'; $('.doc-body', view).prepend(n); }
+    n.innerHTML = `${esc(msg)} <a href="#/">Back to the library</a>`;
+    root.classList.add('load-failed');
+  }
+  function hideLoadError() { $('#doc-err', view)?.remove(); root.classList.remove('load-failed'); }
 
   const pageInfo = (n) => st.doc?.pages.find((p) => p.n === n);
 
@@ -124,6 +161,8 @@ export function mount(view, params) {
     if (st.page === n && !force) return;
     const seq = ++st.loadSeq;
     clock.pause();
+    // another page: drop the previous page's boxes and text now, not when this page's data arrives
+    if (st.page !== n) { pv.clear(); st.mode = 'none'; }
     st.page = n;
     st.res = null;
     updateUrl();
@@ -135,7 +174,16 @@ export function mount(view, params) {
     renderPageTitle();
     if (info?.status === 'done' || info?.status === 'failed') {
       let res;
-      try { res = await api(`${base}/pages/${n}`); } catch (e) { if (seq === st.loadSeq) showMsg(`<p>Could not load this page: ${esc(e.message)}</p>`); return; }
+      try { res = await api(`${base}/pages/${n}`); } catch (e) {
+        if (seq !== st.loadSeq) return;
+        st.mode = 'none';
+        pv.clear();
+        pv.setImage({ src: `${base}/pages/${n}/image`, width: 0, height: 0 });
+        showMsg(`<p>Could not load this page: ${esc(e.message)}</p>`);
+        syncTabs();
+        renderPageTitle();
+        return;
+      }
       if (seq !== st.loadSeq) return;
       st.res = res;
       st.followLive = false;
@@ -152,7 +200,7 @@ export function mount(view, params) {
         showMsg(`<div class="msg-icon err">${icon('warn')}</div><h3>This page failed</h3><pre class="err-pre">${esc((res.error || 'unknown error').split('\n').slice(0, 6).join('\n'))}</pre>
           <div class="msg-actions">${job ? '' : `<button class="btn primary" data-act="retry-page">${icon('rerun')}<span>Retry this page</span></button>`}</div>`);
       }
-    } else if (running && (job.progress?.batch_size || 1) === 1) {
+    } else if (running && ((job.progress?.batch_size || 1) === 1 || job.live_page === n || (job.live_pages || []).includes(n))) {
       await startLive(n, seq);
     } else if (running) {
       st.mode = 'batch';
@@ -174,24 +222,26 @@ export function mount(view, params) {
 
   async function startLive(n, seq) {
     let snap;
-    try { snap = await api(`${base}/live`); } catch (_) { snap = { page: null }; }
+    try { snap = await api(`${base}/live?page=${n}`); } catch (_) { snap = { page: null }; }
     if (seq !== st.loadSeq) return;
+    // leave Replay/Markdown first: leaving Replay turns the caret and following off
+    if (st.tab === 'markdown' || st.tab === 'replay') { setTab('rendered', false); updateUrl(); }
     st.mode = 'live';
     st.followLive = true;
+    st.liveAttempt = snap.page === n ? snap.attempt : null;
     pv.caret = true; pv.followMode = true;
     const tokens = snap.page === n ? snap.tokens : { text: [], special: [], kind: [], el: [], ms: [] };
     pv.load({ image: { src: `${base}/pages/${n}/image`, width: 0, height: 0 }, tokens, elements: snap.page === n ? snap.elements : [], live: true });
     $('#md', view).textContent = '';
     hideMsg();
-    if (st.tab === 'markdown' || st.tab === 'replay') setTab('rendered', false);
   }
 
   function batchMsg(job) {
     const p = job.progress || {};
     const toks = p.tokens != null ? `${p.tokens.toLocaleString()} tokens so far` : '';
     return `<div class="msg-icon spin">${icon('rerun')}</div><h3>Generating in a batch of ${p.batch_size}</h3>
-      <p>Pages ${esc((p.current || []).join(', '))} run together; results appear when the batch finishes.${toks ? ` ${toks}.` : ''}</p>
-      <p class="muted">Token-by-token view is available at batch size 1.</p>`;
+      <p>Pages ${esc((p.current || []).join(', '))} run together.${toks ? ` ${toks}.` : ''}</p>
+      <p class="muted">The text appears here as soon as the model starts writing this page.</p>`;
   }
 
   function showMsg(html) {
@@ -256,6 +306,11 @@ export function mount(view, params) {
   }
 
   /* ---------------------------------------------------------------- rail */
+  function pageRunning(n) {
+    const job = events.jobForDoc(id);
+    return job?.state === 'running' && (job.progress?.current || []).includes(n);
+  }
+
   function pageState(p) {
     const job = events.jobForDoc(id);
     if (p.status === 'pending' && job?.state === 'running' && (job.progress?.current || []).includes(p.n)) return 'running';
@@ -295,8 +350,9 @@ export function mount(view, params) {
   }
 
   function renderPageTitle() {
-    const n = st.page, p = pageInfo(n);
-    if (!p) return;
+    // no pageInfo check: a run that adds pages can start one before the refreshed document arrives
+    const n = st.page;
+    if (n == null || !st.doc) return;
     const r = st.res;
     const bits = [`<b>Page ${n}</b><span class="muted"> / ${st.doc.source.page_count}</span>`];
     if (st.mode === 'live') bits.push('<span class="live-dot">generating</span>');
@@ -328,6 +384,7 @@ export function mount(view, params) {
   function applyTab() {
     const pane = $('#out-pane', view);
     pane.dataset.tab = st.tab;
+    pane.classList.toggle('live', st.mode === 'live');
     root.classList.toggle('replaying', st.tab === 'replay');
     const tools = $('#out-tools', view);
     tools.innerHTML = '';
@@ -561,16 +618,25 @@ export function mount(view, params) {
 
   /* ---------------------------------------------------------------- live events */
   let reloadTimer = 0;
-  const reloadSoon = (selectPage = false) => { clearTimeout(reloadTimer); reloadTimer = setTimeout(() => loadDoc(selectPage), 200); };
+  let reshowPending = false;
+  const reloadSoon = (selectPage = false, reshow = false) => {
+    reshowPending ||= reshow;
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => { const r = reshowPending; reshowPending = false; loadDoc(selectPage || !st.doc, { reshow: r }); }, 200);
+  };
   const off = events.on((ev) => {
-    if (ev.type === 'hello') { reloadSoon(false); if (st.page) showPage(st.page, { force: true }); return; }
+    // (re)connected: events may have been missed, so refresh the document first, then the page
+    if (ev.type === 'hello') { reloadSoon(false, true); return; }
     if (ev.doc_id !== id) return;
     const d = st.doc;
     switch (ev.type) {
       case 'doc_deleted':
         toast('This document was deleted'); location.hash = '#/'; break;
       case 'job_queued': case 'job_started':
-        renderHead(); if (d) { d.pages.forEach((p) => updateRailItem(p.n)); renderExport(); }
+        if (!d) break;
+        renderHead(); d.pages.forEach((p) => updateRailItem(p.n)); renderExport();
+        // a queued re-run may have reset pages (force, other model): refresh what they are
+        if (ev.type === 'job_queued') reloadSoon(false);
         break;
       case 'job_progress':
         renderJob();
@@ -578,18 +644,29 @@ export function mount(view, params) {
         else if (st.mode === 'pending' && ev.job.state === 'running' && (ev.job.progress.current || []).includes(st.page)) showPage(st.page, { force: true });
         break;
       case 'doc_started':
-        if (d) { const sel = new Set(ev.pages); d.pages.forEach((p) => { if (sel.has(p.n) && p.status !== 'pending') { p.status = 'pending'; } updateRailItem(p.n); }); }
+        if (d) {
+          const sel = new Set(ev.pages);
+          d.pages.forEach((p) => { if (sel.has(p.n) && p.status !== 'pending') { p.status = 'pending'; } updateRailItem(p.n); });
+          if (st.page != null && staleView()) showPage(st.page, { force: true });
+        }
         break;
       case 'page_started':
         if (!d) break;
         updateRailItem(ev.page);
-        // follow the run from page to page while the user watches it; otherwise only refresh
-        // the page on screen when it is the one that started
-        if (st.followLive || st.page === ev.page) showPage(ev.page, { force: true });
+        // follow the run from page to page while the user watches it (in a batch: stay on the page
+        // being watched until it is done); otherwise only refresh the page on screen when it started
+        if ((st.followLive && !((st.mode === 'live' || st.mode === 'batch') && pageRunning(st.page))) || st.page === ev.page) {
+          showPage(ev.page, { force: true });
+        }
         break;
       case 'page_tokens':
+        // a page generated on its own inside a larger batch run, or the next page of a retry
+        if (ev.page !== st.page && st.followLive && ev.start === 0 && !ev.batch) { showPage(ev.page, { force: true }); break; }
+        if (st.mode === 'batch' && ev.page === st.page) { showPage(st.page, { force: true }); break; }
         if (st.mode === 'live' && ev.page === st.page) {
-          if (pv.append(ev) === false) { showPage(st.page, { force: true }); break; }
+          if (st.liveAttempt == null && ev.start === 0) st.liveAttempt = ev.attempt;
+          // another attempt at this page (a retry) starts over; a gap means missed tokens
+          if (ev.attempt !== st.liveAttempt || pv.append(ev) === false) { showPage(st.page, { force: true }); break; }
           pv.setP(pv.N);
           const s = pv.model.tokens.ms;
           const n = pv.N;
