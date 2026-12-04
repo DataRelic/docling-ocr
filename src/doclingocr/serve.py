@@ -1085,6 +1085,13 @@ def run(library: str | Path | None = None, host: str = "127.0.0.1", port: int = 
         log_level: str = "INFO") -> None:
     import uvicorn
 
+    log_level = log_level.upper()
+    if log_level != "DEBUG":
+        from transformers.utils import logging as transformers_logging
+
+        # Transformers also disables Hugging Face Hub download bars through this API.
+        transformers_logging.disable_progress_bar()
+
     centre: IngestCentre | None = None
 
     def make_app() -> FastAPI:
@@ -1107,7 +1114,7 @@ def run(library: str | Path | None = None, host: str = "127.0.0.1", port: int = 
             super().handle_exit(sig, frame)
 
     server = Server(uvicorn.Config(make_app, factory=True, host=host, port=port,
-                                   log_config=log_config(log_level.upper(), __name__), timeout_graceful_shutdown=5))
+                                   log_config=log_config(log_level, __name__), timeout_graceful_shutdown=5))
     server.run()
     if not server.started:
         sys.exit(3)

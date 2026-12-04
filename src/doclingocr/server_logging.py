@@ -1,8 +1,10 @@
 """Logging configuration shared by both serving entry points."""
 
 import logging
+from urllib.parse import parse_qsl, unquote
 
 LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+DOCUMENTS_PREFIX = "/api/documents/"
 
 
 def add_log_level(parser):
@@ -25,10 +27,20 @@ class AccessLevel(logging.Filter):
         _, method, target, _, status = record.args
         if not isinstance(status, int) or status >= 400 or method not in ("GET", "HEAD"):
             return True
-        path = target.partition("?")[0]
-        if (path.startswith("/static/") or path in ("/api/status", "/api/jobs", "/api/documents")
-                or (path.startswith("/api/documents/") and "/exports" not in path)):
-            record.levelno, record.levelname = logging.DEBUG, "DEBUG"
+        path, _, query = target.partition("?")
+        path = unquote(path)
+        if path.startswith(DOCUMENTS_PREFIX):
+            _, _, resource = path.removeprefix(DOCUMENTS_PREFIX).partition("/")
+            if resource in ("exports", "exports.zip"):
+                return True
+            if resource.startswith("exports/"):
+                # Match the export route's boolean query parameter, including its last-value semantics.
+                download = dict(parse_qsl(query, keep_blank_values=True)).get("download", "").lower()
+                if method != "GET" or download in ("1", "on", "t", "true", "y", "yes"):
+                    return True
+        elif not (path.startswith("/static/") or path in ("/api/status", "/api/jobs", "/api/documents")):
+            return True
+        record.levelno, record.levelname = logging.DEBUG, "DEBUG"
         return True
 
 

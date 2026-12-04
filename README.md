@@ -158,8 +158,9 @@ the demo data and writes its reports to `--out` and the corresponding `.json` fi
 | `docling-ocr serve` | Start the web app: `--host` (default `127.0.0.1`), `--port` (default 8642), `--preload` loads the configured model at startup (default `2b`), `--log-level` controls terminal logging (default `INFO`) |
 
 Both `docling-ocr serve` and `python -m doclingocr.serve` accept `--log-level DEBUG` to show routine
-asset and polling requests. At `INFO`, the server logs job, model and page progress, failed requests,
-and each event-stream connection to stdout.
+asset and polling requests, inline export previews, and model-loading progress bars. At `INFO`, the
+server logs job, model and page progress, export downloads, failed requests, and each event-stream
+connection to stdout.
 
 `DOC` is a document id, a unique id prefix, or an exact title.
 

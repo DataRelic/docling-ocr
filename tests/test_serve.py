@@ -26,6 +26,24 @@ from doclingocr.library import Library
 from doclingocr.serve import EventHub, IngestCentre, Job, create_app, sanitize_filename
 
 
+@pytest.mark.parametrize(("level", "disable_progress"), [("INFO", True), ("WARNING", True), ("debug", False)])
+def test_server_progress_bars(monkeypatch, level, disable_progress):
+    import uvicorn
+    from transformers.utils import logging as transformers_logging
+
+    calls = []
+    monkeypatch.setattr(transformers_logging, "disable_progress_bar", lambda: calls.append("disable"))
+    monkeypatch.setattr(transformers_logging, "enable_progress_bar", lambda: calls.append("enable"))
+    monkeypatch.setattr(uvicorn.Config, "configure_logging", lambda config: None)
+
+    def run_without_listening(server):
+        assert calls == (["disable"] if disable_progress else [])
+        server.started = True
+
+    monkeypatch.setattr(uvicorn.Server, "run", run_without_listening)
+    serve.run(log_level=level)
+
+
 def pdf_bytes(n: int = 3, size: tuple[int, int] = (612, 792)) -> bytes:
     pages = [Image.new("RGB", size, (255, 255, 255 - 30 * i)) for i in range(n)]
     buf = io.BytesIO()

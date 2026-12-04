@@ -1,8 +1,37 @@
+import logging
 import os
 import subprocess
 import sys
 
 import pytest
+
+from doclingocr.server_logging import AccessLevel
+
+FIGURE_EXPORT = "/api/documents/id/exports/figures/p0014-f1.png"
+
+
+@pytest.mark.parametrize(("method", "path", "status", "level"), [
+    ("GET", FIGURE_EXPORT, 200, logging.DEBUG),
+    ("GET", FIGURE_EXPORT, 304, logging.DEBUG),
+    ("GET", FIGURE_EXPORT + "?download=0", 200, logging.DEBUG),
+    ("GET", FIGURE_EXPORT + "?other=download%3D1", 200, logging.DEBUG),
+    ("GET", FIGURE_EXPORT + "?other=1&download=1", 200, logging.INFO),
+    ("GET", FIGURE_EXPORT + "?download=true", 200, logging.INFO),
+    ("GET", FIGURE_EXPORT + "?download=%31", 200, logging.INFO),
+    ("GET", "/api/documents/id/exports.zip?formats=figures", 200, logging.INFO),
+    ("GET", "/api/documents/id/%65xports.zip", 200, logging.INFO),
+    ("GET", FIGURE_EXPORT, 404, logging.INFO),
+    ("GET", FIGURE_EXPORT, 500, logging.INFO),
+    ("GET", "/api/documents/exports-example/pages/1/thumb", 200, logging.DEBUG),
+    ("HEAD", FIGURE_EXPORT, 200, logging.INFO),
+    ("POST", "/api/documents/id/exports", 200, logging.INFO),
+])
+def test_export_access_level(method, path, status, level):
+    record = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 0, "%s %s %s %s %s",
+                               ("local", method, path, "1.1", status), None)
+
+    assert AccessLevel().filter(record)
+    assert (record.levelno, record.levelname) == (level, logging.getLevelName(level))
 
 
 @pytest.mark.parametrize("level", ["INFO", "DEBUG"])
