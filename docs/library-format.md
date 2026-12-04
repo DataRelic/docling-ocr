@@ -30,6 +30,11 @@ library/<doc_id>/
 
 The library root is `--library DIR`, else `$DOCLINGOCR_HOME`, else `./library` in the current directory.
 The web app also keeps upload staging in `<library>/.uploads/` and thumbnails in `<library>/.cache/`.
+Each upload stages one file in a directory whose name records a hash of the server hostname, its PID, and a
+random ID. The server removes the stage when the request finishes. At startup it also removes stages owned
+by a stopped process on the same host. Stages owned by live processes or other hosts are preserved.
+For older UUID-only stages, cleanup requires both the directory and any staged file to have been unchanged
+for more than one hour. Startup logs successful cleanup and warns when a filesystem error prevents removal.
 
 The default document id is a lowercase slug of the filename stem, up to 40 characters, followed by `-` and the
 first eight hex digits of the source SHA-256. A stem with no ASCII letters or digits uses `doc`. A document left `running` by a process that was killed is
