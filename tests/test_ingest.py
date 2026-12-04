@@ -194,6 +194,17 @@ def test_batches_and_timeline(lib, pdf):
     assert len(trace["tokens"]["text"]) == len(trace["tokens"]["kind"])
 
 
+def test_failed_batch_warns_and_retries_each_page(lib, pdf, caplog):
+    class BrokenBatch(FakeEngine):
+        def generate_batch(self, *args, **kwargs):
+            raise RuntimeError("batch failed")
+
+    [doc] = ingest(lib, [pdf], IngestOptions(pages="1-2", batch_size=2), engine=BrokenBatch())
+    assert doc["stats"]["pages_done"] == 2
+    record = next(r for r in caplog.records if "retrying individually" in r.message)
+    assert "[1, 2]" in record.message and str(record.exc_info[1]) == "batch failed"
+
+
 def test_model_change_requires_force(lib, pdf):
     ingest(lib, [pdf], IngestOptions(pages="1"), engine=FakeEngine())
     with pytest.raises(IngestError):

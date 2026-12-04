@@ -335,6 +335,22 @@ def test_export_rebuilds_for_same_document_are_serialized(lib, monkeypatch):
         assert first.result().status_code == second.result().status_code == 200
 
 
+def test_model_switch_warns_when_unload_fails(lib, caplog):
+    class BrokenUnload(FakeEngine):
+        def unload(self):
+            raise RuntimeError("unload failed")
+
+    _, client = make_client(lib, BrokenUnload)
+    with client:
+        for model in ("2b", "500m"):
+            response = client.post("/api/ingest", files={"files": (f"{model}.png", png_bytes(), "image/png")},
+                                   data={"model": model})
+            [job] = response.json()["jobs"]
+            wait_for(lambda: job_state(client, job["id"]) == "done")
+    assert any(r.levelname == "WARNING" and r.exc_info and str(r.exc_info[1]) == "unload failed"
+               for r in caplog.records)
+
+
 # ---------------------------------------------------------------------------- end to end
 def test_upload_run_browse_export_delete(lib, tmp_path):
     factory = Factory(pages=("code_list_page", "table_page"))

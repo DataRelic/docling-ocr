@@ -23,6 +23,7 @@ interrupted pages stay pending, and the document is marked `cancelled`.
 
 from __future__ import annotations
 
+import logging
 import os
 import socket
 import threading
@@ -67,6 +68,7 @@ from .results import deserialize, gen_stats, generation_info, parse_info, parse_
 
 EventCallback = Callable[[dict[str, Any]], None]
 MAX_IMAGE_SIDE = 6000
+log = logging.getLogger(__name__)
 
 
 class IngestError(Exception):
@@ -228,6 +230,7 @@ def build_page_result(doc: dict[str, Any], n: int, gen: GenResult, image: dict[s
         md, html = ddoc.export_to_markdown(), ddoc.export_to_html()
         conv.update(ok=True, repaired=repaired)
     except Exception as e:  # noqa: BLE001 - conversion failures are recorded, never fatal
+        log.debug("Conversion failed for %s page %d", doc["id"], n, exc_info=True)
         conv["error"] = f"{type(e).__name__}: {e}"[:2000]
     result = {
         "schema_version": SCHEMA_VERSION, "doc_id": doc["id"], "page": n,
@@ -290,6 +293,7 @@ def run_document(lib: Library, doc_id: str, engine: Engine, opts: IngestOptions,
                     imgs[n] = source.image(n)
                     infos[n] = _image_info(lib, doc, n, imgs[n])
                 except Exception as e:  # noqa: BLE001 - an unreadable page fails alone
+                    log.warning("Rendering failed for %s page %d", doc_id, n, exc_info=True)
                     res = failed_page_result(doc, n, f"render failed: {type(e).__name__}: {e}", None)
                     lib.write_page(doc, n, res)
                     emit(_finished_event(doc_id, n, res))
@@ -334,6 +338,7 @@ def run_document(lib: Library, doc_id: str, engine: Engine, opts: IngestOptions,
             doc = lib.get(doc_id)
             emit({"type": "exports_built", "doc_id": doc_id, "files": info["files"], "merge": info["merge"]})
         except Exception as e:  # noqa: BLE001 - exports can be rebuilt later with `export`
+            log.warning("Automatic export failed for %s", doc_id, exc_info=True)
             doc = lib.get(doc_id)
             doc["exports"] = {"error": f"{type(e).__name__}: {e}"}
             lib.save(doc)
@@ -367,6 +372,7 @@ def _generate(engine: Engine, doc: dict[str, Any], pages: list[int], imgs: dict[
         except KeyboardInterrupt:
             raise
         except Exception:  # noqa: BLE001 - e.g. out of memory: fall back to one page at a time
+            log.warning("Batch generation failed for %s pages %s, retrying individually", doc_id, pages, exc_info=True)
             _free_cuda()
     for n in pages:
         if cancel is not None and cancel.is_set():
@@ -383,6 +389,7 @@ def _generate(engine: Engine, doc: dict[str, Any], pages: list[int], imgs: dict[
         except KeyboardInterrupt:
             raise
         except Exception as e:  # noqa: BLE001 - the page fails, the run continues
+            log.warning("Generation failed for %s page %d", doc_id, n, exc_info=True)
             out[n] = f"{type(e).__name__}: {e}\n{traceback.format_exc(limit=3)}"
             _free_cuda()
     return out
@@ -394,7 +401,7 @@ def _free_cuda() -> None:
 
         torch.cuda.empty_cache()
     except Exception:  # noqa: BLE001
-        pass
+        log.debug("Could not clear the CUDA cache after a generation failure", exc_info=True)
 
 
 # ---------------------------------------------------------------------------- top level

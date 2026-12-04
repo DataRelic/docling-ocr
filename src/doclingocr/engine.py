@@ -12,6 +12,7 @@ The 500M model card adds a *density router*: one vision-encoder pass decides per
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
@@ -20,6 +21,8 @@ from pathlib import Path
 from typing import Callable
 
 from PIL import Image
+
+log = logging.getLogger(__name__)
 
 MODELS = {
     "2b": "ibm-granite/granite-docling-v2-2b",
@@ -191,7 +194,7 @@ class Engine:
 
                 torch.cuda.empty_cache()
             except Exception:  # noqa: BLE001
-                pass
+                log.debug("Could not clear the CUDA cache after unloading %s", self.model_id, exc_info=True)
 
     # ------------------------------------------------------------------ inputs
     def _inputs(self, images: list[Image.Image], prompt: str, fine_route: bool | None):

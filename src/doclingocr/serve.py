@@ -504,7 +504,7 @@ class IngestCentre:
                 old.unload()
                 log.info("Model %s unloaded", old.model_id)
             except Exception:  # noqa: BLE001
-                pass
+                log.warning("Could not unload model %s", old.model_id, exc_info=True)
             self.publish_status()
         if self.engine is None:
             self.engine = self.engine_factory(model_id)
