@@ -320,8 +320,8 @@ git (see `.gitignore`). Set `DOCLINGOCR_DATA` to use a different directory for `
   and the 500M averaged 52.
 - No authentication; see the note on local access under [Quick start](#quick-start).
 - Tested only on Windows 11 with an RTX 4090. Linux and other GPUs are untested; macOS is not supported.
-- The server's job queue is in memory: jobs still queued when it stops are not resumed automatically (their documents
-  stay `queued`; *Run pending pages* starts them again).
+- The server's job queue is in memory. Graceful shutdown cancels queued jobs. After a forced stop, queued
+  documents may still show `queued`. Use *Run pending pages* to resume them.
 - Formulas are typeset with KaTeX from a CDN and some of the model's LaTeX renders imperfectly.
 - There is no automated UI test suite; the web front end was checked with screenshots only.
 - Tags beyond what appeared in the 12 sample pages (forms, key/value, checkboxes, floating groups) are handled

@@ -153,6 +153,27 @@ def test_job_logs_failure_to_save_terminal_status(lib, monkeypatch, caplog):
     assert [str(r.exc_info[1]) for r in caplog.records if r.exc_info] == ["engine creation failed", "disk full"]
 
 
+def test_stop_cancels_running_and_queued_jobs_and_rejects_uploads(lib):
+    SlowEngine.release.clear()
+    app, client = make_client(lib, Factory(SlowEngine))
+    centre = app.state.centre
+    with client:
+        def upload(name):
+            return client.post("/api/ingest", files={"files": (name, png_bytes(), "image/png")})
+
+        [first] = upload("first.png").json()["jobs"]
+        wait_for(lambda: job_state(client, first["id"]) == "running")
+        [second] = upload("second.png").json()["jobs"]
+        assert second["state"] == "queued"
+        centre.stop()
+        assert job_state(client, second["id"]) == "cancelled"
+        assert lib.get(second["doc_id"])["status"] == "cancelled"
+        assert upload("rejected.png").status_code == 503
+        assert len(lib.list()) == 2
+    assert job_state(client, first["id"]) == "cancelled"
+    assert lib.get(first["doc_id"])["status"] == "cancelled"
+
+
 # ---------------------------------------------------------------------------- end to end
 def test_upload_run_browse_export_delete(lib, tmp_path):
     factory = Factory(pages=("code_list_page", "table_page"))

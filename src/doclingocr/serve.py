@@ -138,6 +138,10 @@ def _put(q: asyncio.Queue, ev: dict[str, Any]) -> None:
 
 
 # ---------------------------------------------------------------------------- jobs
+class CentreStopping(IngestError):
+    pass
+
+
 class LivePage:
     """Tokens of the page being generated (batch size 1), parsed incrementally for the live view."""
 
@@ -246,6 +250,7 @@ class IngestCentre:
         self.current: Job | None = None
         self.cv = threading.Condition()
         self._stop = False
+        self._stop_complete = threading.Event()
         self._thread: threading.Thread | None = None
 
     # lifecycle
@@ -263,19 +268,31 @@ class IngestCentre:
             if self.current:
                 log.info("Cancellation requested for job %s during shutdown", self.current.id)
                 self.current.cancel.set()
+            queued = [self.jobs[job_id] for job_id in self.queue]
+            self.queue.clear()
             self.cv.notify_all()
         # Ends the open event streams. Without this the server waits on them forever at shutdown:
         # uvicorn closes the listener on Ctrl+C, then waits for every connection to finish.
         log.info("Closing event streams")
-        self.publish({"type": "shutdown"})
+        try:
+            self.publish({"type": "shutdown"})
+            for job in queued:
+                log.info("Cancellation requested for queued job %s during shutdown", job.id)
+                self._cancel_unrun_job(job)
+        finally:
+            self._stop_complete.set()
 
     def join(self, timeout: float) -> None:
         """Give the running job a moment to stop at its next token and save the document."""
+        deadline = time.monotonic() + timeout
+        if self._stop and not self._stop_complete.wait(timeout):
+            log.warning("Queue cancellation still active after %g s", timeout)
         if self._thread is not None:
-            log.info("Waiting up to %g s for the GPU worker", timeout)
-            self._thread.join(timeout)
+            remaining = max(0, deadline - time.monotonic())
+            log.info("Waiting up to %.1f s for the GPU worker", remaining)
+            self._thread.join(remaining)
             if self._thread.is_alive():
-                log.warning("GPU worker still active after %g s", timeout)
+                log.warning("GPU worker still active at shutdown")
             else:
                 log.info("GPU worker stopped")
 
@@ -320,9 +337,15 @@ class IngestCentre:
                 "queue": {"running": running, "queued": queued}}
 
     # mutations
+    def ensure_accepting(self) -> None:
+        with self.cv:
+            if self._stop:
+                raise CentreStopping("the server is shutting down")
+
     def enqueue(self, doc: dict[str, Any], opts: IngestOptions, kind: str) -> Job:
         job = Job(doc, opts, kind)
         with self.cv:
+            self.ensure_accepting()
             self.jobs[job.id] = job
             self.queue.append(job.id)
             self._trim()
@@ -338,24 +361,37 @@ class IngestCentre:
                 raise KeyError(job_id)
             was_queued = job.state == "queued"
             if was_queued:
+                if job_id not in self.queue:  # already being finalized
+                    return job
                 self.queue.remove(job_id)
-                job.state, job.finished = "cancelled", time.time()
-                job.progress["phase"] = "cancelled"
             elif job.state == "running":
                 job.cancel.set()
                 job.progress["phase"] = "cancelling"
             if was_queued or job.state == "running":
                 log.info("Cancellation requested for job %s", job.id)
         if was_queued:
-            job.doc_status = self._finalize_unrun_doc(job.doc_id)
-            self._log_finished(job)
-            self.publish({"type": "job_finished", "doc_id": job.doc_id, "job": self.job_public(job)})
-            self.publish({"type": "doc_updated", "doc_id": job.doc_id})
+            self._cancel_unrun_job(job)
         else:
             self.publish({"type": "job_progress", "doc_id": job.doc_id, "job": self.job_public(job)})
         return job
 
-    def _finalize_unrun_doc(self, doc_id: str) -> str | None:
+    def _cancel_unrun_job(self, job: Job) -> None:
+        state = "cancelled"
+        try:
+            job.doc_status = self.finalize_unrun_doc(job.doc_id)
+        except Exception as e:
+            log.exception("Could not save cancelled document state for job %s (%s)", job.id, job.doc_id)
+            job.error = f"{type(e).__name__}: {e}"[:2000]
+            state = "failed"
+        with self.cv:
+            job.progress["phase"] = state
+            job.finished = time.time()
+            job.state = state
+        self._log_finished(job)
+        self.publish({"type": "job_finished", "doc_id": job.doc_id, "job": self.job_public(job)})
+        self.publish({"type": "doc_updated", "doc_id": job.doc_id})
+
+    def finalize_unrun_doc(self, doc_id: str) -> str | None:
         try:
             doc = self.lib.get(doc_id)
         except KeyError:
@@ -561,7 +597,7 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         yield
-        centre.stop()
+        await run_in_threadpool(centre.stop)
         await run_in_threadpool(centre.join, 10)
 
     app = FastAPI(title="Docling OCR", lifespan=lifespan)
@@ -595,6 +631,10 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
     async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
         return JSONResponse({"error": exc.detail}, status_code=exc.status_code)
 
+    @app.exception_handler(CentreStopping)
+    async def stopping_error(_: Request, exc: CentreStopping) -> JSONResponse:
+        return JSONResponse({"error": str(exc)}, status_code=503)
+
     # ------------------------------------------------------------------ static
     @app.get("/")
     def index_page() -> Response:
@@ -620,7 +660,9 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
 
     @app.get("/api/events")
     async def api_events(request: Request) -> StreamingResponse:
-        q = centre.hub.subscribe()
+        with centre.cv:
+            centre.ensure_accepting()
+            q = centre.hub.subscribe()
         hello = {"type": "hello", "status": await run_in_threadpool(centre.status), "jobs": centre.jobs_public()}
 
         async def stream():
@@ -818,13 +860,18 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
         if doc["status"] not in ("running",) and any(p["status"] == "pending" for p in doc["pages"]):
             doc["status"] = "queued"
             lib.save(doc)
-        return centre.enqueue(doc, opts, kind)
+        try:
+            return centre.enqueue(doc, opts, kind)
+        except CentreStopping:
+            centre.finalize_unrun_doc(doc["id"])
+            raise
 
     @app.post("/api/ingest")
     async def api_ingest(files: list[UploadFile] = File(...), model: str | None = Form(None),
                          prompt: str | None = Form(None), tasks: str | None = Form(None),
                          pages: str | None = Form(None), batch_size: int = Form(1),
                          record_timeline: bool = Form(False)) -> dict[str, Any]:
+        centre.ensure_accepting()
         if tasks is not None:
             try:
                 prompt = build_prompt([t.strip() for t in tasks.split(",") if t.strip()])
@@ -860,6 +907,10 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
                         msg = msg.split(";")[0] + "; open it and use Re-run to change model or prompt"
                     raise IngestError(msg) from None
                 jobs.append(centre.job_public(start_job(doc, file_opts, "ingest")))
+            except CentreStopping as e:
+                if not jobs:
+                    raise
+                errors.append({"file": up.filename, "error": str(e)})
             except (IngestError, ValueError) as e:
                 errors.append({"file": up.filename, "error": str(e)})
             except Exception as e:  # noqa: BLE001
@@ -873,6 +924,7 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
 
     @app.post("/api/documents/{doc_id}/run")
     def api_run(doc_id: str, body: RunBody) -> dict[str, Any]:
+        centre.ensure_accepting()
         doc = get_doc(doc_id)
         if centre.active_job(doc_id) is not None:
             raise HTTPException(409, "this document already has a queued or running job")
@@ -908,6 +960,7 @@ def _prepare_upload(lib: Library, centre: IngestCentre, path: Path, opts: Ingest
     from .library import make_doc_id, sha256_file
 
     doc_id = make_doc_id(path.name, sha256_file(path))
+    centre.ensure_accepting()
     if centre.active_job(doc_id) is not None:
         raise IngestError("this file is already queued or running")
     return prepare_document(lib, path, opts, doc_id=doc_id, title=None if lib.exists(doc_id) else title,
