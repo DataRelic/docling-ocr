@@ -48,6 +48,7 @@ from .library import (
     atomic_write_bytes,
     final_status,
     make_doc_id,
+    now_iso,
     page_name,
     read_json,
     sha256_file,
@@ -532,6 +533,7 @@ class IngestCentre:
             self.publish_status()
 
     def _run(self, job: Job) -> None:
+        started = time.monotonic()
         try:
             doc = self.lib.get(job.doc_id)
             engine = self._engine_for(resolve_model(doc["model"]["id"]))
@@ -545,6 +547,8 @@ class IngestCentre:
             try:
                 doc = self.lib.get(job.doc_id)
                 if doc["status"] in ("running", "queued"):
+                    if doc["status"] == "running" and (run := doc.get("run")) and not run.get("finished"):
+                        run.update(finished=now_iso(), wall_s=round(time.monotonic() - started, 2))
                     doc["status"] = final_status(doc["pages"]) if doc["stats"].get("pages_done") else "failed"
                     self.lib.save(doc)
                 job.doc_status = doc["status"]

@@ -155,6 +155,28 @@ def test_job_logs_failure_to_save_terminal_status(lib, monkeypatch, caplog):
     assert [str(r.exc_info[1]) for r in caplog.records if r.exc_info] == ["engine creation failed", "disk full"]
 
 
+def test_terminal_save_retry_closes_persisted_run(lib, monkeypatch):
+    save = lib.save
+    failed_once = False
+
+    def fail_once(doc):
+        nonlocal failed_once
+        if doc["status"] == "failed" and not failed_once:
+            failed_once = True
+            raise OSError("temporary terminal save failure")
+        save(doc)
+
+    monkeypatch.setattr(lib, "save", fail_once)
+    _, client = make_client(lib, Factory(BrokenLoadEngine))
+    with client:
+        response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+        [job] = response.json()["jobs"]
+        wait_for(lambda: job_state(client, job["id"]) == "failed")
+    doc = lib.get(job["doc_id"])
+    assert failed_once and doc["status"] == "failed"
+    assert doc["run"]["finished"] and doc["run"]["wall_s"] is not None
+
+
 def test_stop_cancels_running_and_queued_jobs_and_rejects_uploads(lib):
     SlowEngine.release.clear()
     app, client = make_client(lib, Factory(SlowEngine))
