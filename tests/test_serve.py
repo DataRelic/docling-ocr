@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -18,6 +19,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from test_ingest import FakeEngine
 
+from doclingocr import serve
 from doclingocr.engine import GenResult, model_alias
 from doclingocr.ingest import IngestOptions, ingest
 from doclingocr.library import Library
@@ -229,6 +231,108 @@ def test_failed_preload_leaves_worker_available(lib, caplog):
                                data={"model": "2b"})
         [job] = response.json()["jobs"]
         wait_for(lambda: job_state(client, job["id"]) == "done")
+
+
+@pytest.mark.parametrize("upload", [False, True])
+def test_same_document_submissions_are_serialized(lib, monkeypatch, upload):
+    app = create_app(lib, engine_factory=Factory(), start_worker=False)
+    client = TestClient(app)
+
+    def post():
+        return client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+
+    with client, ThreadPoolExecutor(2) as pool:
+        if not upload:
+            [original] = post().json()["jobs"]
+            client.post(f"/api/jobs/{original['id']}/cancel").raise_for_status()
+
+        entered = threading.Event()
+        concurrent_prepare = threading.Event()
+        release = threading.Event()
+        prepare = serve.prepare_document
+
+        def blocked_prepare(*args, **kwargs):
+            if entered.is_set():
+                concurrent_prepare.set()
+            else:
+                entered.set()
+                assert release.wait(10)
+            return prepare(*args, **kwargs)
+
+        monkeypatch.setattr(serve, "prepare_document", blocked_prepare)
+
+        def submit():
+            return post() if upload else client.post(f"/api/documents/{original['doc_id']}/run", json={})
+
+        first = pool.submit(submit)
+        assert entered.wait(5)
+        second = pool.submit(submit)
+        try:
+            assert not concurrent_prepare.wait(0.3)
+        finally:
+            release.set()
+        assert first.result().status_code == 200
+        assert second.result().status_code == (400 if upload else 409)
+        assert sum(j["state"] == "queued" for j in app.state.centre.jobs_public()) == 1
+
+
+def test_delete_cancels_queued_job_before_worker_can_claim_it(lib, monkeypatch):
+    app = create_app(lib, engine_factory=Factory(), start_worker=False)
+    centre = app.state.centre
+    worker_claimed = threading.Event()
+    publish = centre.publish
+
+    def observe(ev):
+        if ev["type"] == "job_started":
+            worker_claimed.set()
+        publish(ev)
+
+    monkeypatch.setattr(centre, "publish", observe)
+    remove = centre._cancel_reserved_job
+
+    def start_worker_then_cancel(job_id):
+        centre.start()
+        worker_claimed.wait(0.3)
+        return remove(job_id)
+
+    monkeypatch.setattr(centre, "_cancel_reserved_job", start_worker_then_cancel)
+    with TestClient(app) as client:
+        response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+        [job] = response.json()["jobs"]
+        assert client.delete(f"/api/documents/{job['doc_id']}").status_code == 200
+        assert not worker_claimed.is_set()
+        assert job_state(client, job["id"]) == "cancelled"
+
+
+def test_export_rebuilds_for_same_document_are_serialized(lib, monkeypatch):
+    _, client = make_client(lib, Factory())
+    entered = threading.Event()
+    concurrent_rebuild = threading.Event()
+    release = threading.Event()
+    build = serve.build_exports
+
+    def blocked_rebuild(*args):
+        if entered.is_set():
+            concurrent_rebuild.set()
+        else:
+            entered.set()
+            assert release.wait(10)
+        return build(*args)
+
+    monkeypatch.setattr(serve, "build_exports", blocked_rebuild)
+    with client, ThreadPoolExecutor(2) as pool:
+        response = client.post("/api/ingest", files={"files": ("scan.png", png_bytes(), "image/png")})
+        [job] = response.json()["jobs"]
+        wait_for(lambda: job_state(client, job["id"]) == "done")
+        url = f"/api/documents/{job['doc_id']}/exports"
+        first = pool.submit(client.post, url)
+        assert entered.wait(5)
+        second = pool.submit(client.post, url)
+        try:
+            assert not concurrent_rebuild.wait(0.3)
+        finally:
+            release.set()
+        assert first.result().status_code == second.result().status_code == 200
 
 
 # ---------------------------------------------------------------------------- end to end

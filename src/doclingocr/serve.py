@@ -16,6 +16,7 @@ import asyncio
 import io
 import json
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -25,7 +26,7 @@ import time
 import uuid
 import zipfile
 from collections import deque
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any, Callable
 
@@ -40,7 +41,17 @@ from .doclang import DocLangParser, parse_tokens, pseudo_tokens
 from .engine import MODELS, TASKS, Engine, build_prompt, default_model, model_alias, resolve_model, validate_prompt
 from .exports import FORMATS, build_exports
 from .ingest import IngestError, IngestOptions, PageSource, prepare_document, run_document
-from .library import IMAGE_EXT, PDF_EXT, Library, atomic_write_bytes, final_status, page_name, read_json
+from .library import (
+    IMAGE_EXT,
+    PDF_EXT,
+    Library,
+    atomic_write_bytes,
+    final_status,
+    make_doc_id,
+    page_name,
+    read_json,
+    sha256_file,
+)
 from .server_logging import add_log_level, log_config
 
 log = logging.getLogger(__name__)
@@ -138,7 +149,7 @@ def _put(q: asyncio.Queue, ev: dict[str, Any]) -> None:
 
 
 # ---------------------------------------------------------------------------- jobs
-class CentreStopping(IngestError):
+class CentreStopping(RuntimeError):
     pass
 
 
@@ -249,6 +260,7 @@ class IngestCentre:
         self.queue: deque[str] = deque()
         self.current: Job | None = None
         self.cv = threading.Condition()
+        self._reserved_docs: set[str] = set()
         self._pending_preload: str | None = None
         self._stop = False
         self._stop_complete = threading.Event()
@@ -279,7 +291,8 @@ class IngestCentre:
             self.publish({"type": "shutdown"})
             for job in queued:
                 log.info("Cancellation requested for queued job %s during shutdown", job.id)
-                self._cancel_unrun_job(job)
+                with self.reserve_document(job.doc_id):
+                    self._cancel_unrun_job(job)
         finally:
             self._stop_complete.set()
 
@@ -318,7 +331,7 @@ class IngestCentre:
     def active_job(self, doc_id: str) -> Job | None:
         with self.cv:
             for j in self.jobs.values():
-                if j.doc_id == doc_id and j.state in ("queued", "running"):
+                if os.path.normcase(j.doc_id) == os.path.normcase(doc_id) and j.state in ("queued", "running"):
                     return j
         return None
 
@@ -338,6 +351,20 @@ class IngestCentre:
                 "queue": {"running": running, "queued": queued}}
 
     # mutations
+    @contextmanager
+    def reserve_document(self, doc_id: str):
+        """Serialize request-side mutations and prevent the worker from claiming this document."""
+        key = os.path.normcase(doc_id)
+        with self.cv:
+            self.cv.wait_for(lambda: key not in self._reserved_docs)
+            self._reserved_docs.add(key)
+        try:
+            yield
+        finally:
+            with self.cv:
+                self._reserved_docs.remove(key)
+                self.cv.notify_all()
+
     def ensure_accepting(self) -> None:
         with self.cv:
             if self._stop:
@@ -356,6 +383,12 @@ class IngestCentre:
         return job
 
     def cancel(self, job_id: str) -> Job:
+        with self.cv:
+            doc_id = self.jobs[job_id].doc_id
+        with self.reserve_document(doc_id):
+            return self._cancel_reserved_job(job_id)
+
+    def _cancel_reserved_job(self, job_id: str) -> Job:
         with self.cv:
             job = self.jobs.get(job_id)
             if job is None:
@@ -425,11 +458,14 @@ class IngestCentre:
         self.publish({"type": "status", "status": self.status()})
 
     # worker
+    def _work_ready(self) -> bool:
+        return (self._stop or self._pending_preload is not None
+                or bool(self.queue and os.path.normcase(self.jobs[self.queue[0]].doc_id) not in self._reserved_docs))
+
     def _loop(self) -> None:
         while True:
             with self.cv:
-                while not (self.queue or self._pending_preload or self._stop):
-                    self.cv.wait()
+                self.cv.wait_for(self._work_ready)
                 if self._stop:
                     return
                 preload, self._pending_preload = self._pending_preload, None
@@ -708,15 +744,18 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
 
     @app.delete("/api/documents/{doc_id}")
     def api_delete(doc_id: str) -> dict[str, Any]:
-        get_doc(doc_id)
-        job = centre.active_job(doc_id)
-        if job is not None:
-            if job.state == "running":
-                raise HTTPException(409, "this document is being processed; cancel the job first")
-            centre.cancel(job.id)
-        lib.delete(doc_id)
-        shutil.rmtree(cache / "thumbs" / doc_id, ignore_errors=True)
-        centre.publish({"type": "doc_deleted", "doc_id": doc_id})
+        with centre.reserve_document(doc_id):
+            doc_id = get_doc(doc_id)["id"]
+            job = centre.active_job(doc_id)
+            if job is not None:
+                if job.state == "running":
+                    raise HTTPException(409, "this document is being processed; cancel the job first")
+                centre._cancel_reserved_job(job.id)
+                if job.state == "queued":  # detached by shutdown, which will finalize it
+                    raise CentreStopping("the server is shutting down")
+            lib.delete(doc_id)
+            shutil.rmtree(cache / "thumbs" / doc_id, ignore_errors=True)
+            centre.publish({"type": "doc_deleted", "doc_id": doc_id})
         return {"ok": True}
 
     @app.get("/api/documents/{doc_id}/pages/{n}")
@@ -802,18 +841,19 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
 
     @app.post("/api/documents/{doc_id}/exports")
     def api_rebuild_exports(doc_id: str) -> dict[str, Any]:
-        doc = get_doc(doc_id)
-        job = centre.active_job(doc_id)
-        if job is not None and job.state == "running":
-            raise HTTPException(409, "this document is being processed")
-        if not doc["stats"].get("pages_done"):
-            raise HTTPException(409, "no finished pages to export yet")
-        try:
-            info = build_exports(lib, doc_id)
-        except Exception as e:  # noqa: BLE001
-            log.exception("Could not rebuild exports for %s", doc_id)
-            raise HTTPException(500, f"export failed: {type(e).__name__}: {e}") from e
-        centre.publish({"type": "exports_built", "doc_id": doc_id, "files": info["files"], "merge": info["merge"]})
+        with centre.reserve_document(doc_id):
+            doc = get_doc(doc_id)
+            job = centre.active_job(doc_id)
+            if job is not None and job.state == "running":
+                raise HTTPException(409, "this document is being processed")
+            if not doc["stats"].get("pages_done"):
+                raise HTTPException(409, "no finished pages to export yet")
+            try:
+                info = build_exports(lib, doc["id"])
+            except Exception as e:  # noqa: BLE001
+                log.exception("Could not rebuild exports for %s", doc_id)
+                raise HTTPException(500, f"export failed: {type(e).__name__}: {e}") from e
+            centre.publish({"type": "exports_built", "doc_id": doc["id"], "files": info["files"], "merge": info["merge"]})
         return info
 
     @app.get("/api/documents/{doc_id}/exports.zip")
@@ -876,6 +916,16 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
             centre.finalize_unrun_doc(doc["id"])
             raise
 
+    def submit_upload(path: Path, opts: IngestOptions) -> dict[str, Any]:
+        doc_id = make_doc_id(path.name, sha256_file(path))
+        with centre.reserve_document(doc_id):
+            centre.ensure_accepting()
+            if centre.active_job(doc_id) is not None:
+                raise IngestError("this file is already queued or running")
+            doc = prepare_document(lib, path, opts, doc_id=doc_id, title=None if lib.exists(doc_id) else path.stem,
+                                   origin={"upload": path.name})
+            return centre.job_public(start_job(doc, opts, "ingest"))
+
     @app.post("/api/ingest")
     async def api_ingest(files: list[UploadFile] = File(...), model: str | None = Form(None),
                          prompt: str | None = Form(None), tasks: str | None = Form(None),
@@ -910,13 +960,12 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
                     raise IngestError("empty file")
                 file_opts = IngestOptions(**{**opts.__dict__, "pages": opts.pages if ext in PDF_EXT else None})
                 try:
-                    doc = await run_in_threadpool(_prepare_upload, lib, centre, dst, file_opts, Path(name).stem)
+                    jobs.append(await run_in_threadpool(submit_upload, dst, file_opts))
                 except IngestError as e:
                     msg = str(e)
                     if "use --force" in msg:
                         msg = msg.split(";")[0] + "; open it and use Re-run to change model or prompt"
                     raise IngestError(msg) from None
-                jobs.append(centre.job_public(start_job(doc, file_opts, "ingest")))
             except CentreStopping as e:
                 if not jobs:
                     raise
@@ -934,22 +983,23 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
 
     @app.post("/api/documents/{doc_id}/run")
     def api_run(doc_id: str, body: RunBody) -> dict[str, Any]:
-        centre.ensure_accepting()
-        doc = get_doc(doc_id)
-        if centre.active_job(doc_id) is not None:
-            raise HTTPException(409, "this document already has a queued or running job")
-        try:
-            prompt = _prompt_from(body.prompt, body.tasks) or doc["prompt"]
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from e
-        opts = options(body.model or doc["model"]["id"], prompt, body.pages, body.batch_size,
-                       body.record_timeline, force=body.force, retry_failed=body.retry_failed)
-        try:
-            doc = prepare_document(lib, lib.source_path(doc), opts, doc_id=doc_id)
-        except (IngestError, ValueError) as e:
-            msg = str(e).replace("use --force", "choose a full re-run")
-            raise HTTPException(400, msg) from e
-        return {"job": centre.job_public(start_job(doc, opts, "rerun"))}
+        with centre.reserve_document(doc_id):
+            centre.ensure_accepting()
+            doc = get_doc(doc_id)
+            if centre.active_job(doc_id) is not None:
+                raise HTTPException(409, "this document already has a queued or running job")
+            try:
+                prompt = _prompt_from(body.prompt, body.tasks) or doc["prompt"]
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from e
+            opts = options(body.model or doc["model"]["id"], prompt, body.pages, body.batch_size,
+                           body.record_timeline, force=body.force, retry_failed=body.retry_failed)
+            try:
+                doc = prepare_document(lib, lib.source_path(doc), opts, doc_id=doc["id"])
+            except (IngestError, ValueError) as e:
+                msg = str(e).replace("use --force", "choose a full re-run")
+                raise HTTPException(400, msg) from e
+            return {"job": centre.job_public(start_job(doc, opts, "rerun"))}
 
     @app.get("/api/jobs")
     def api_jobs() -> dict[str, Any]:
@@ -964,17 +1014,6 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
         return {"job": centre.job_public(job)}
 
     return app
-
-
-def _prepare_upload(lib: Library, centre: IngestCentre, path: Path, opts: IngestOptions, title: str) -> dict[str, Any]:
-    from .library import make_doc_id, sha256_file
-
-    doc_id = make_doc_id(path.name, sha256_file(path))
-    centre.ensure_accepting()
-    if centre.active_job(doc_id) is not None:
-        raise IngestError("this file is already queued or running")
-    return prepare_document(lib, path, opts, doc_id=doc_id, title=None if lib.exists(doc_id) else title,
-                            origin={"upload": path.name})
 
 
 def run(library: str | Path | None = None, host: str = "127.0.0.1", port: int = 8642, preload: bool = False,
