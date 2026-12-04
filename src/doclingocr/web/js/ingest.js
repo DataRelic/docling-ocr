@@ -263,7 +263,16 @@ export function mount(view) {
 
   function updateJob(j) {
     const old = view.querySelector(`.job[data-id="${j.id}"]`);
-    if (old && old.classList.contains(`st-${j.state}`)) old.replaceWith(jobRow(j)); else renderQueue();
+    if (!old || !old.classList.contains(`st-${j.state}`)) { renderQueue(); return; }
+    // Patch in place. Progress arrives ~8 times a second; replacing the row would swap the Cancel
+    // button out between mousedown and mouseup, and the click would never fire.
+    const fresh = jobRow(j);
+    for (const sel of ['.job-opts', '.job-line']) {
+      const a = old.querySelector(sel), b = fresh.querySelector(sel);
+      if (a && b) a.replaceWith(b);
+    }
+    const bar = old.querySelector('.progress i'), nb = fresh.querySelector('.progress i');
+    if (bar && nb) bar.style.width = nb.style.width;
   }
 
   /* ---------------------------------------------------------------- wiring */

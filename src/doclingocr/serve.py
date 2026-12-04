@@ -18,6 +18,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -255,6 +256,14 @@ class IngestCentre:
             if self.current:
                 self.current.cancel.set()
             self.cv.notify_all()
+        # Ends the open event streams. Without this the server waits on them forever at shutdown:
+        # uvicorn closes the listener on Ctrl+C, then waits for every connection to finish.
+        self.publish({"type": "shutdown"})
+
+    def join(self, timeout: float) -> None:
+        """Give the running job a moment to stop at its next token and save the document."""
+        if self._thread is not None:
+            self._thread.join(timeout)
 
     # queries
     def position(self, job_id: str) -> int | None:
@@ -477,6 +486,8 @@ class IngestCentre:
                 p["failed"] += 1
             if p["total"] and p["done"] >= p["total"]:
                 p["phase"] = "exporting"
+        if job.cancel.is_set():     # keep showing it; the run stops at the next token
+            p["phase"] = "cancelling"
         self.publish(e)
         if t in ("doc_started", "page_started", "page_finished", "model_loaded"):
             self._flush(job, force=True)
@@ -514,6 +525,7 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
     async def lifespan(_app: FastAPI):
         yield
         centre.stop()
+        await run_in_threadpool(centre.join, 10)
 
     app = FastAPI(title="Docling OCR", lifespan=lifespan)
     app.state.centre = centre
@@ -585,6 +597,8 @@ def create_app(library: Library | str | Path | None = None, *, engine_factory: C
                             return
                         yield ": ping\n\n"
                         continue
+                    if ev["type"] == "shutdown":
+                        return
                     yield sse(ev)
             finally:
                 centre.hub.unsubscribe(q)
@@ -870,7 +884,22 @@ def run(library: str | Path | None = None, host: str = "127.0.0.1", port: int = 
     if preload:
         app.state.centre.preload()
     print(f"Docling OCR on http://{host}:{port}   library: {lib.root.resolve()}")
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+    centre: IngestCentre = app.state.centre
+
+    class Server(uvicorn.Server):
+        def handle_exit(self, sig, frame):
+            # Ctrl+C: cancel the running job and end the event streams right away. The lifespan
+            # shutdown would do it too, but uvicorn only gets there once every connection is closed.
+            # Off the signal handler's thread, because stop() takes locks.
+            if not self.should_exit:
+                print("stopping ...", flush=True)
+                threading.Thread(target=centre.stop, daemon=True, name="stop").start()
+            super().handle_exit(sig, frame)
+
+    server = Server(uvicorn.Config(app, host=host, port=port, log_level="warning", timeout_graceful_shutdown=5))
+    server.run()
+    if not server.started:
+        sys.exit(3)
 
 
 def main() -> None:

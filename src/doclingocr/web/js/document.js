@@ -4,7 +4,7 @@
 
 import { $, $$, api, esc, icon, fmtDuration, fmtDate, plural, statusBadge, modelLabel, confirmDialog, toast, copyText, docUrl } from './util.js';
 import * as events from './events.js';
-import { PageView, ReplayClock } from './pageview.js';
+import { PageView, ReplayClock } from './viewer.js';
 
 const TABS = [['rendered', 'Rendered'], ['markdown', 'Markdown'], ['doclang', 'DocLang'], ['replay', 'Replay']];
 
@@ -227,7 +227,7 @@ export function mount(view, params) {
   function renderJob() {
     const box = $('#dh-job', view);
     const job = events.jobForDoc(id);
-    if (!job) { box.innerHTML = ''; box.hidden = true; return; }
+    if (!job) { box.innerHTML = ''; box.hidden = true; delete box.dataset.job; return; }
     box.hidden = false;
     const p = job.progress || {};
     const pct = p.total ? Math.round(p.done / p.total * 100) : 0;
@@ -238,11 +238,21 @@ export function mount(view, params) {
     else if (p.phase === 'cancelling') line = 'Cancelling…';
     else if (p.total != null) line = `${p.done}/${p.total} pages${p.tok_s ? ` · ${Math.round(p.tok_s)} tok/s` : ''}${p.eta_s != null && p.done < p.total ? ` · ${fmtDuration(p.eta_s)} left` : ''}`;
     else line = 'Starting…';
-    box.innerHTML = `<div class="dj-text"><span>${esc(line)}</span><div class="progress${job.state === 'queued' ? ' waiting' : ''}"><i style="width:${pct}%"></i></div></div>
-      <button class="btn sm" id="dj-cancel">${icon('x')}<span>Cancel</span></button>`;
-    $('#dj-cancel', box).onclick = async () => {
-      try { events.upsertJob((await api(`/api/jobs/${job.id}/cancel`, { method: 'POST' })).job); renderJob(); } catch (e) { toast(e.message, 'err'); }
-    };
+    // Build once per job, then patch. Progress arrives ~8 times a second; rebuilding would swap the
+    // Cancel button out between mousedown and mouseup, and the click would never fire.
+    if (box.dataset.job !== job.id) {
+      box.dataset.job = job.id;
+      box.innerHTML = `<div class="dj-text"><span></span><div class="progress"><i></i></div></div>
+        <button class="btn sm" id="dj-cancel">${icon('x')}<span>Cancel</span></button>`;
+      const jobId = job.id;
+      $('#dj-cancel', box).onclick = async () => {
+        try { events.upsertJob((await api(`/api/jobs/${jobId}/cancel`, { method: 'POST' })).job); renderJob(); } catch (e) { toast(e.message, 'err'); }
+      };
+    }
+    $('.dj-text span', box).textContent = line;
+    $('.progress', box).classList.toggle('waiting', job.state === 'queued');
+    $('.progress i', box).style.width = `${pct}%`;
+    $('#dj-cancel', box).disabled = p.phase === 'cancelling';
   }
 
   /* ---------------------------------------------------------------- rail */
