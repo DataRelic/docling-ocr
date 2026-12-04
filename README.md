@@ -94,6 +94,8 @@ cached revisions can use extra disk space. Enable Windows Developer Mode to allo
 
 ![The Library screen with document cards](docs/images/library.png)
 
+*The documents shown are public domain or openly licensed; see [NOTICE](NOTICE) for sources.*
+
 Every document with its first page, status and live progress. Search, filter by status, delete. You can drop
 files anywhere in the window to ingest them.
 
@@ -127,6 +129,9 @@ the whole document with the other model.
 
 A page processed with the replay timeline recorded gets a **Replay** tab: play and pause with Space, step
 between elements with the arrow keys. Pages without a recording do not show the tab.
+
+<!-- REPLAY VIDEO: drag replay-en.mp4 (or replay-zh.mp4) onto the empty line below in GitHub's web editor -->
+
 
 The same page in the dark theme (the app follows the system setting):
 
@@ -288,8 +293,8 @@ The script downloads 12 sample pages (papers, a financial table, charts, a Germa
 documents) and the 48-page NIST AI 100-1 (AI Risk Management Framework, public domain) into `data/raw/` and
 `data/samples/`, and records the source URL, licence and attribution of each in
 [data/samples/manifest.json](data/samples/manifest.json). The sample fetcher downloads source documents for local
-evaluation. The repository includes their provenance and benchmark measurements. The screenshots use NIST AI 100-1,
-and the parser tests use project-authored examples. Some sources are under arXiv's non-exclusive licence and
+evaluation. The repository includes their provenance and benchmark measurements. The screenshots use public-domain
+and openly licensed documents only (listed in [NOTICE](NOTICE)), and the parser tests use project-authored examples. Some sources are under arXiv's non-exclusive licence and
 OmniDocBench declares no licence, so those documents, and the images and results derived from them, are kept out of
 git (see `.gitignore`). Set `DOCLINGOCR_DATA` to use a different directory for `raw/` and `samples/`.
 

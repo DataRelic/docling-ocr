@@ -31,7 +31,20 @@ KaTeX (loaded from a CDN, not included)
 Sample documents (not included)
   The sample fetcher downloads source documents for local evaluation. The repository includes their
   provenance (data/samples/manifest.json records the source URL, licence and attribution of each one) and
-  benchmark measurements. The screenshots use NIST AI 100-1 (public domain, U.S. Government work), and the
-  parser tests use project-authored examples. Several of the papers are under arXiv's non-exclusive
+  benchmark measurements. The parser tests use project-authored examples. Several of the papers are under arXiv's non-exclusive
   distribution licence and the OmniDocBench pages carry no declared licence, which is why those documents,
   and the images and output derived from them, are kept out of git.
+
+Documents shown in the screenshots (docs/images)
+  Only public-domain and openly licensed documents appear in the screenshots:
+  - U.S. Government works, public domain (17 U.S.C. 105): NIST AI 100-1 and NIST FIPS 203 (NIST); "The
+    Employment Situation" and "Charting the labor market" (Bureau of Labor Statistics); Fact Sheet 2024-3008
+    (U.S. Geological Survey); Form W-9 (Internal Revenue Service).
+  - World Bank. 2024. World Development Report 2024: The Middle-Income Trap, Overview (Chinese edition).
+    Washington, DC: World Bank. Licence: Creative Commons Attribution CC BY 3.0 IGO.
+  - Auer et al., Docling Technical Report, arXiv:2408.09869. Licence: CC BY 4.0.
+  - Public-domain historical documents, via Wikimedia Commons: Gettysburg Address, Nicolay copy (1863,
+    Library of Congress); Abraham Lincoln, letter to Mr. Brayman (1854, U.S. National Archives); Charles
+    Darwin, Notebook B, tree of life sketch (1837); New-York Tribune front page, 16 April 1912.
+  - A German business registration form (GewA 1) filled with synthetic data, from the ParseBench-2 dataset
+    (Apache-2.0).
