@@ -288,15 +288,25 @@ class Engine:
     def generate_batch(self, images: list[Image.Image], prompt: str,
                        max_new_tokens: int = MAX_NEW_TOKENS,
                        stop_event: threading.Event | None = None,
-                       on_progress: Callable[[list[int]], None] | None = None) -> list[GenResult]:
+                       on_progress: Callable[[list[int]], None] | None = None,
+                       on_row_token: Callable[[int, int, GenToken], None] | None = None) -> list[GenResult]:
         """Run the pages in as few `generate` calls as possible (one per density route).
 
         `on_progress(counts)` is called after every decoding step with the number of tokens each page
-        (in input order) has produced so far. Per-page `total_s` is the time until that page's EOS."""
+        (in input order) has produced so far. `on_row_token(row, i, token)` is called for every token a
+        page produces (row = the page's position in `images`, i = the token's index in that page), up to
+        and including its EOS, before that step's `on_progress`. Per-page `total_s` is the time until
+        that page's EOS."""
         self.load()
         if len(images) == 1:
+            def one(i: int, t: GenToken) -> None:
+                if on_row_token is not None:
+                    on_row_token(0, i, t)
+                if on_progress is not None:
+                    on_progress([i + 1])
+
             r = self.generate(images[0], prompt, max_new_tokens=max_new_tokens, stop_event=stop_event,
-                              on_token=(lambda i, t: on_progress([i + 1])) if on_progress else None)
+                              on_token=one if (on_progress or on_row_token) else None)
             return [r]
 
         results: list[GenResult | None] = [None] * len(images)
@@ -310,7 +320,7 @@ class Engine:
                 if stop_event is not None and stop_event.is_set():
                     break
                 part = self._generate_group([images[i] for i in idx], prompt, fine, max_new_tokens,
-                                            stop_event, idx, counts, on_progress)
+                                            stop_event, idx, counts, on_progress, on_row_token)
                 for i, r in zip(idx, part):
                     results[i] = r
         for i, r in enumerate(results):
@@ -318,7 +328,8 @@ class Engine:
                 results[i] = GenResult(stop_reason="cancelled", batch_size=len(images))
         return results  # type: ignore[return-value]
 
-    def _generate_group(self, images, prompt, fine, max_new_tokens, stop_event, idx, counts, on_progress):
+    def _generate_group(self, images, prompt, fine, max_new_tokens, stop_event, idx, counts, on_progress,
+                        on_row_token=None):
         import torch
         from transformers import StoppingCriteria, StoppingCriteriaList
         from transformers.generation.streamers import BaseStreamer
@@ -331,6 +342,11 @@ class Engine:
         tiles = self._tiles(inputs)
         step_ms: list[float] = []
         done_ms: list[float | None] = [None] * n
+        # Every row's tokens are decoded as they arrive, each row with its own incremental decoder
+        # (a multi-byte character split over tokens must not mix bytes of two pages). They become the
+        # results as they are; a row's padding after its EOS is not part of it.
+        streams = [self.token_texts.stream() for _ in range(n)]
+        toks: list[list[GenToken]] = [[] for _ in range(n)]
 
         class Counter(BaseStreamer):
             def __init__(self):
@@ -347,8 +363,13 @@ class Engine:
                 for j, tid in enumerate(value.reshape(-1).tolist()):
                     if done_ms[j] is None:
                         counts[idx[j]] += 1
+                        text, special = streams[j].push(int(tid))
+                        tok = GenToken(int(tid), text, special, round(ms, 2))
+                        toks[j].append(tok)
                         if tid == eos_id:
                             done_ms[j] = ms
+                        if on_row_token is not None:
+                            on_row_token(idx[j], len(toks[j]) - 1, tok)
                 if on_progress is not None:
                     on_progress(list(counts))
 
@@ -363,26 +384,17 @@ class Engine:
         torch.cuda.reset_peak_memory_stats()
         t0 = time.perf_counter()
         with torch.inference_mode():
-            out = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
-                                      streamer=Counter(), stopping_criteria=StoppingCriteriaList([Stop()]))
+            self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False,
+                                streamer=Counter(), stopping_criteria=StoppingCriteriaList([Stop()]))
         total = time.perf_counter() - t0
         vram = round(torch.cuda.max_memory_allocated() / 2**30, 3)
-        gen = out[:, inputs["input_ids"].shape[1]:].tolist()
         results = []
         for j in range(n):
-            ids = gen[j]
-            if eos_id in ids:
-                ids = ids[: ids.index(eos_id) + 1]
-            stream = self.token_texts.stream()
-            toks = []
-            for k, tid in enumerate(ids):
-                text, special = stream.push(int(tid))
-                toks.append(GenToken(int(tid), text, special, step_ms[k] if k < len(step_ms) else 0.0))
-            r = GenResult(tokens=toks, total_s=(done_ms[j] / 1000.0) if done_ms[j] is not None else total,
+            r = GenResult(tokens=toks[j], total_s=(done_ms[j] / 1000.0) if done_ms[j] is not None else total,
                           prefill_ms=step_ms[0] if step_ms else 0.0, vram_peak_gb=vram,
                           input_tokens=int(input_lens[j]), image_tiles=tiles,
                           route=None if fine is None else ("fine" if fine else "coarse"), batch_size=n)
-            r.stop_reason = _stop_reason(toks, eos_id, max_new_tokens, stop_event)
+            r.stop_reason = _stop_reason(toks[j], eos_id, max_new_tokens, stop_event)
             results.append(r)
         return results
 
