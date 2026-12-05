@@ -25,7 +25,7 @@ Python dependencies
   package's metadata.
 
 KaTeX (loaded from a CDN, not included)
-  The web app's page loads KaTeX 0.16.9 (MIT licence, https://katex.org/) from cdnjs.cloudflare.com in your
+  The web app's page loads KaTeX 0.19.1 (MIT licence, https://katex.org/) from cdnjs.cloudflare.com in your
   browser to typeset formulas. Without network access formulas are shown as LaTeX source.
 
 Sample documents (not included)

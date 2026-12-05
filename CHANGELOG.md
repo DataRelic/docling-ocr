@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. The format follows
 
 ## Unreleased
 
+- Updated KaTeX from 0.16.9 to 0.19.1, which includes upstream security fixes, and added integrity hashes to its CDN tags.
 - Live view at batch sizes above 1: every page of a batch streams its tokens, and any of them can be watched from the page rail. A single leftover page and the page-by-page retry after a failed batch are live too.
 - The live view shows the DocLang tokens under the rendered output, like the Replay tab.
 - Fixed the Document screen showing a stale page after Cancel, after a reconnect, or when a re-run is queued, and losing the live caret when a run starts on the Replay tab. The page title no longer keeps the previous page's figures when the view follows a run onto a page that run added.
