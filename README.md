@@ -16,6 +16,58 @@ export panel on the right.*
 
 This is an independent project. It is not affiliated with, sponsored by or endorsed by IBM or the Docling project.
 
+## Quick start
+
+Docling OCR is developed and tested end to end on Windows 11 with an RTX 4090. You need an NVIDIA GPU, Git and
+uv (it uses Python 3.12, which uv can install); see [Requirements](#requirements) for detail.
+
+**Check your driver first.** `uv sync` installs the CUDA 13.2 build of PyTorch, which needs a driver that supports
+CUDA 13.2. If yours is older, read [Requirements](#requirements) before installing; it may save you a
+multi-gigabyte download.
+
+There are two models. The VRAM figures are for batch size 1, measured on the RTX 4090:
+
+| Model | VRAM to plan for | Download |
+| --- | --- | --- |
+| Granite Docling V2 2B (default) | about 6-7 GiB | about 5 GB |
+| Granite Docling V2 500M | about 2-3 GiB | about 1 GB |
+
+The 2B is the default; choose the 500M in the Ingest screen or with `--model 500m`.
+
+Install:
+
+```bash
+git clone https://github.com/DataRelic/docling-ocr
+cd docling-ocr
+uv sync
+```
+
+Check that torch can see your GPU before you start processing:
+
+```bash
+uv run python -c "import torch; print(torch.cuda.is_available())"    # should print True
+```
+
+Then start the app:
+
+```bash
+uv run docling-ocr serve
+```
+
+Open http://127.0.0.1:8642 and drop a PDF onto the window. The first job downloads the model (about 5 GB for
+the 2B) and loads it; later runs load it from the Hugging Face cache in a few seconds.
+
+**Local access only.** The server listens on `127.0.0.1:8642` and has no authentication. With `--host 0.0.0.0`,
+anyone who can reach the port can view and export library documents, submit GPU jobs and delete documents. Keep
+the default address for personal use.
+
+### Windows troubleshooting
+
+If uv reports that `docling-ocr.exe` is in use, stop the running server before updating or syncing the
+environment. To run another command against the already-synced environment, use
+`uv run --no-sync docling-ocr list`. If Hugging Face warns that symlinks are unavailable, downloads still work but
+cached revisions can use extra disk space. Enable Windows Developer Mode to allow symlinks.
+
 ## What it does
 
 - **Ingest PDFs and images.** PDF pages are rendered at 144 DPI; an image is one page. A whole folder can be
@@ -41,8 +93,8 @@ This is an independent project. It is not affiliated with, sponsored by or endor
   peaks at 5.6 GiB of VRAM for the 2B model and 1.6 GiB for the 500M at batch size 1; the CUDA context adds roughly
   0.5-1 GiB, so plan for about 6-7 GiB and about 2-3 GiB. Larger batch sizes need more (2B: 9.8 GiB at batch 4,
   15 GiB at batch 8). Smaller GPUs have not been tried.
-- Windows 11 is the only platform tested so far. Linux is expected to work but is untested. macOS is not
-  supported (the setup targets CUDA).
+- GPU OCR has been tested only on Windows 11. On Linux, lint and the test suite pass in CI with a fake engine,
+  but GPU OCR has not been run there. macOS is not supported (the setup targets CUDA).
 - [Git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/). Python 3.12 is the only supported version;
   uv can install it if you do not have it.
 - Disk space for the Python environment and package cache (`uv sync` installs the CUDA build of PyTorch, which is
@@ -52,40 +104,6 @@ This is an independent project. It is not affiliated with, sponsored by or endor
   supports CUDA 13.2; it was developed with a driver reporting CUDA 13.3. For an older driver, change the index in
   `pyproject.toml` to one your driver supports (for example `cu126` or `cu130`) and pin a torch version that
   index carries. This has not been tried.
-
-## Quick start
-
-```bash
-git clone https://github.com/DataRelic/docling-ocr
-cd docling-ocr
-uv sync
-```
-
-`uv sync` installs the CUDA build of PyTorch. Check that torch can see your GPU before you start processing:
-
-```bash
-uv run python -c "import torch; print(torch.cuda.is_available())"    # should print True
-```
-
-Then start the app:
-
-```bash
-uv run docling-ocr serve
-```
-
-Open http://127.0.0.1:8642 and drop a PDF onto the window. The first job downloads the model (about 5 GB for
-the 2B) and loads it; later runs load it from the Hugging Face cache in a few seconds.
-
-**Local access only.** The server listens on `127.0.0.1:8642` and has no authentication. With `--host 0.0.0.0`,
-anyone who can reach the port can view and export library documents, submit GPU jobs and delete documents. Keep
-the default address for personal use.
-
-### Windows troubleshooting
-
-If uv reports that `docling-ocr.exe` is in use, stop the running server before updating or syncing the
-environment. To run another command against the already-synced environment, use
-`uv run --no-sync docling-ocr list`. If Hugging Face warns that symlinks are unavailable, downloads still work but
-cached revisions can use extra disk space. Enable Windows Developer Mode to allow symlinks.
 
 ## Using the web app
 
@@ -132,9 +150,12 @@ the whole document with the other model.
 A page processed with the replay timeline recorded gets a **Replay** tab: play and pause with Space, step
 between elements with the arrow keys. Pages without a recording do not show the tab.
 
-https://github.com/user-attachments/assets/f85c1561-b183-4d2d-bc80-4eeeb3f88ce3
+![The Replay tab in the dark theme, stepping through page 1 of a BLS news release](docs/images/replay.webp)
 
-The same page in the dark theme (the app follows the system setting):
+*Replay of page 1 of the BLS news release "The Employment Situation" (public domain): boxes appear on the page as
+each element is replayed, with the token timeline at the bottom.*
+
+The Document screen in the dark theme (the app follows the system setting):
 
 ![The Document screen in the dark theme](docs/images/document-dark.png)
 
@@ -317,7 +338,8 @@ git (see `.gitignore`). Set `DOCLINGOCR_DATA` to use a different directory for `
 - Speed is plain Transformers generation. At batch size 1 on the benchmark RTX 4090, the 2B averaged 59 tokens/s
   and the 500M averaged 52.
 - No authentication; see the note on local access under [Quick start](#quick-start).
-- Tested only on Windows 11 with an RTX 4090. Linux and other GPUs are untested; macOS is not supported.
+- GPU OCR has been tested only on Windows 11 with an RTX 4090. On Linux, lint and the test suite pass in CI with
+  a fake engine, but GPU OCR has not been run there. Other GPUs are untested; macOS is not supported.
 - The server's job queue is in memory. Graceful shutdown cancels queued jobs. After a forced stop, queued
   documents may still show `queued`. Use *Run pending pages* to resume them.
 - Formulas are typeset with KaTeX from a CDN and some of the model's LaTeX renders imperfectly.
@@ -328,10 +350,17 @@ git (see `.gitignore`). Set `DOCLINGOCR_DATA` to use a different directory for `
 ## Development
 
 ```bash
-uv sync
-uv run pytest            # no GPU or model weights needed
-uv run ruff check .      # lint only; there is no formatter
+uv sync --no-install-package torch --no-install-package torchvision
+uv run --no-sync ruff check .      # lint only; there is no formatter
+uv run --no-sync pytest -q
 ```
+
+These are the commands CI uses. The tests run without a GPU or model weights, and the large PyTorch download is
+skipped. To actually run OCR you need a plain `uv sync`, as in [Quick start](#quick-start). The first command
+above removes PyTorch from an environment that already has it; run `uv sync` again to restore it.
+
+CI ([ci.yml](.github/workflows/ci.yml)) runs lint and the tests on `windows-latest` and `ubuntu-latest`. The tests
+use a fake engine, so CI does no real OCR. End-to-end GPU OCR has only been run on Windows 11 with an RTX 4090.
 
 Layout of `src/doclingocr/`:
 
@@ -349,8 +378,8 @@ Layout of `src/doclingocr/`:
 | `bench.py` | the 2B vs 500M benchmark |
 | `web/` | front end: `index.html`, `app.css`, ES modules in `js/`; no build step |
 
-The HTTP API used by the web app is listed in [docs/api.md](docs/api.md). The tests use a fake engine and
-project-authored parser fixtures. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report issues.
+The HTTP API used by the web app is listed in [docs/api.md](docs/api.md). The parser test fixtures are
+project-authored. See [CONTRIBUTING.md](CONTRIBUTING.md) for how to report issues.
 
 ## Licence and acknowledgements
 

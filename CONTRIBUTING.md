@@ -8,14 +8,15 @@ issue before starting anything large.
 ```bash
 git clone https://github.com/DataRelic/docling-ocr
 cd docling-ocr
-uv sync
+uv sync --no-install-package torch --no-install-package torchvision
 ```
 
-`uv sync` installs the CUDA build of PyTorch from the PyTorch index (see `pyproject.toml`). The tests do
-not need a GPU or the model weights. To skip the large torch download when you only run tests:
+This is enough for tests and lint: the tests do not need a GPU or the model weights, and the large PyTorch
+download is skipped. To run the app on a GPU you need the full install, which adds the CUDA build of PyTorch
+from the PyTorch index (see `pyproject.toml`):
 
 ```bash
-uv sync --no-install-package torch --no-install-package torchvision
+uv sync
 ```
 
 ## Tests and lint
